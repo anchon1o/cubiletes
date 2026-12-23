@@ -1,0 +1,6 @@
+// Rede primeiro e caché de reserva: xógase tamén sen conexión
+const CACHE = "cubiletes-v4";
+const F = ['./', './index.html', './manifest.webmanifest', './icono-192.png', './icono-512.png', ...['app', 'dados3d', 'iconas', 'rede', 'simbolos', 'sons', 'textos', 'xogos'].map(x => `./js/${x}.js`), ...['three', 'RoundedBoxGeometry', 'cannon-es', 'supabase', 'qrcode'].map(x => `./lib/${x}.js`), ...['bsd', 'londrina', 'grenze', 'abril', 'limelight', 'jersey', 'barlow400', 'barlow600', 'barlow800'].map(x => `./fontes/${x}.woff2`)];
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(F)).then(() => self.skipWaiting())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE && x.startsWith('cubilete')).map(x => caches.delete(x)))).then(() => self.clients.claim())));
+self.addEventListener('fetch', e => { if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return; e.respondWith(fetch(e.request).then(r => { if (r.ok) { const k = r.clone(); caches.open(CACHE).then(c => c.put(e.request, k)); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))); });
