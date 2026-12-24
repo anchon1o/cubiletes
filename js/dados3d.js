@@ -75,7 +75,7 @@ function pintaCara(g, w, v, tipo, P0, id, relevo) {
     if (!relevo) { g.strokeStyle = P.punto; g.lineWidth = w * .022; for (let k = 0; k <= ci; k++) { const m = w * (.075 + k * .05); if (ci) g.strokeRect(m, m, w - 2 * m, w - 2 * m); } }
     const S = SIMB.mar[v <= [3, 2, 1][ci] ? 0 : v <= [5, 4, 3][ci] ? 1 : 2]; g.save(); g.translate(w * .22, w * .22); g.scale(w * .0056, w * .0056); g.fill(new Path2D(S.d)); if (!relevo) { g.fillStyle = P.dado; g.fill(new Path2D(S.o)); } g.restore(); return;
   }
-  const fondo = relevo ? '#fff' : P.dado, tinta = relevo ? '#000' : P.punto; g.fillStyle = fondo; g.fillRect(0, 0, w, w);
+  const fondo = relevo ? '#fff' : tipo === 'poker' && ['casino', 'deco'].includes(id) ? '#f5ecd6' : P.dado, tinta = relevo ? '#000' : P.punto; g.fillStyle = fondo; g.fillRect(0, 0, w, w);
   if (!relevo && id === 'taberna') { const r = sem(v * 97); for (let i = 0; i < 130; i++) { g.strokeStyle = `rgba(120,78,34,${r() * .13})`; g.lineWidth = 1 + r() * 2; const x = r() * w, y = r() * w; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - .5) * 20, y + 20 + r() * 40); g.stroke(); } const q = g.createRadialGradient(w / 2, w / 2, w * .3, w / 2, w / 2, w * .72); q.addColorStop(0, 'rgba(110,62,20,0)'); q.addColorStop(1, 'rgba(110,62,20,.5)'); g.fillStyle = q; g.fillRect(0, 0, w, w); }
   if (tipo === 'x' && v === 1) { g.strokeStyle = relevo ? '#000' : P.as; g.lineWidth = w * .15; g.lineCap = id === 'pixel' ? 'butt' : 'round'; g.beginPath(); g.moveTo(w * .28, w * .28); g.lineTo(w * .72, w * .72); g.moveTo(w * .72, w * .28); g.lineTo(w * .28, w * .72); g.stroke(); return; }
   if (tipo === 'chur' && v === 6) { g.save(); g.translate(w * .15, w * .15); g.scale(w * .007, w * .007); g.fillStyle = relevo ? '#000' : P.as; g.fill(new Path2D(SIMB.chourizo.d)); g.fillStyle = relevo ? '#555' : P.dado; g.fill(new Path2D(SIMB.chourizo.o)); g.restore(); return; }
@@ -90,10 +90,12 @@ function pintaCara(g, w, v, tipo, P0, id, relevo) {
     return;
   }
   g.save();
-  if (tipo === 'poker') {
-    const verm = id === 'casino' || id === 'deco' ? P.punto : P.as === P.punto ? P.punto : P.as; g.fillStyle = relevo ? '#000' : v % 2 === 0 ? verm : P.punto;
-    if (v < 3) { g.translate(w * .2, w * .2); g.scale(w * .006, w * .006); g.fill(new Path2D(v === 1 ? SIMB.espada : SIMB.rombo)); }
-    else { g.font = `900 ${w * .74}px ${id === 'pixel' ? '"Jersey 10"' : id === 'noir' ? '"Big Shoulders Display"' : '"Abril Fatface"'}, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const m = g.measureText(PK[v]); g.fillText(PK[v], w / 2, w / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); }
+  if (tipo === 'poker') { // dado de póker español: A K Q J, oito puntos vermellos e sete negros
+    const cor = ['', '#14110f', '#d01822', '#1f4fa8', '#1d7a3e', '#d01822', '#14110f'][v], mono = id === 'pixel' || id === 'noir'; g.fillStyle = relevo ? '#000' : mono && v !== 2 ? '#000' : id === 'pixel' ? '#000' : cor;
+    if (v < 3) {
+      const c = v === 1 ? [[-1, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [1, 1]] : [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]], r = w * .092;
+      for (const [x, y] of c) { const X = w / 2 + x * w * .27, Y = w / 2 + y * w * .27; if (id === 'pixel') { g.fillRect(X - r, Y - r, r * 2, r * 2); if (v === 2 && !relevo) { g.fillStyle = '#fff'; g.fillRect(X - r * .45, Y - r * .45, r * .9, r * .9); g.fillStyle = '#000'; } } else { g.beginPath(); g.arc(X, Y, r, 0, 7); g.fill(); } }
+    } else { g.font = `900 ${w * .78}px ${id === 'pixel' ? '"Jersey 10"' : id === 'noir' ? '"Big Shoulders Display"' : '"Abril Fatface"'}, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const m = g.measureText(PK[v]); g.fillText(PK[v], w / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, w / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); }
   } else {
     const S = SIMB.bau[v], plano = ['taberna', 'vineta'].includes(id); g.translate(w * .14, w * .14); g.scale(w * .0072, w * .0072); g.fillStyle = relevo ? '#000' : plano ? S.c : P.punto;
     const p = new Path2D(S.d); g.fill(p); if (!relevo && id === 'vineta') { g.strokeStyle = P.punto; g.lineWidth = 3; g.lineJoin = 'round'; g.stroke(p); }
@@ -189,7 +191,7 @@ export class Mesa3D {
   caras(tipo) { // seis materiais, un por valor
     return this.fc[tipo] = this.fc[tipo] || [0, 1, 2, 3, 4, 5, 6].map(v => {
       if (!v) return null; const P = this.P, tx = (rel) => { const t = new THREE.CanvasTexture(lenzo((g, w) => pintaCara(g, w, v, tipo, P, this.id, rel), 256)); t.anisotropy = 4; if (!rel) t.colorSpace = THREE.SRGBColorSpace; return t; };
-      const m = this.material('#fff', { map: tx(false), bump: P.toon ? null : tx(true), brillo: /^(cor|mar)/.test(tipo) ? undefined : P.brillo }); if (P.metalPunto) { const c = lenzo((g, w) => { pintaCara(g, w, v, tipo, { mask: 1, dado: '#000', punto: /^(cor|mar)/.test(tipo) ? '#000' : '#fff', as: '#fff' }, this.id === 'deco' ? 'deco' : '', false); }, 256); m.metalnessMap = new THREE.CanvasTexture(c); m.metalness = .55; m.envMapIntensity = P.env; } if (P.env) m.envMapIntensity = P.env; return m;
+      const m = this.material('#fff', { map: tx(false), bump: P.toon ? null : tx(true), brillo: /^(cor|mar|pok)/.test(tipo) ? undefined : P.brillo }); if (P.metalPunto && tipo !== 'poker') { const c = lenzo((g, w) => { pintaCara(g, w, v, tipo, { mask: 1, dado: '#000', punto: /^(cor|mar)/.test(tipo) ? '#000' : '#fff', as: '#fff' }, this.id === 'deco' ? 'deco' : '', false); }, 256); m.metalnessMap = new THREE.CanvasTexture(c); m.metalness = .55; m.envMapIntensity = P.env; } if (P.env) m.envMapIntensity = P.env; return m;
     });
   }
   novoDado(tipo) { const g = new THREE.Group(), m = new THREE.Mesh(this.geo); m.castShadow = m.receiveShadow = true; const f = new THREE.Mesh(this.geoFio); g.add(m, f); const d = { g, m, f, tipo, et: XIROS[0], v: 1, p: V(0, MEDIO, 0), q: new THREE.Quaternion(), rp: V(0, MEDIO, 0), rq: new THREE.Quaternion(), esc: 1, escO: 1, on: false }; this.viste(d); return d; }

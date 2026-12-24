@@ -161,7 +161,7 @@ function folla(id, cats, pt, media, serv) {
 const xenerala = folla('xenerala', CATS, puntosXen, { 1: 2, 2: 5, 3: 8, 4: 11, 5: 14, 6: 17, esc: 10, full: 12, poker: 11, xen: 4 }, true);
 const iate = folla('iate', CATS_I, puntosIate, { 1: 2, 2: 5, 3: 8, 4: 11, 5: 14, 6: 17, trio: 21, poker: 13, full: 14, esc4: 18, esc5: 16, iate: 9, azar: 22 }, false);
 
-// caras do póker: 1 negro · 2 vermello · 3 J · 4 Q · 5 K · 6 A
+// caras do póker: 1 negros (7) · 2 vermellos (8) · 3 J · 4 Q · 5 K · 6 A
 export function manPoker(v) {
   const c = conta(v), g = [6, 5, 4, 3, 2, 1].filter(f => c[f]).sort((a, b) => c[b] - c[a] || b - a), f = g.map(x => c[x]).join('');
   const o = [...new Set(v)].sort().join('');
@@ -171,6 +171,7 @@ export function manPoker(v) {
 const poker = {
   id: 'poker', caras: 'poker', min: 2, max: 8, nd: 5, uni: 'pts', ops: { meta: [3, 5, 1] },
   novo: (n, o) => Object.assign(base(n, 5), { meta: o.meta, tiro: 0, maxT: 3, maos: Array(n).fill(null), primeiro: 0 }),
+  taboa: () => ({ t: 'orde' }),
   ctl: s => s.fase === 'tirar' ? gardarCtl(s) : [...gardarCtl(s), { t: 'info', k: 'pk' + manPoker(vals(s)).t }, BTN('plantar', 'plantar')],
   facer(s, a, x) {
     if (gardarFacer(s, a, x)) return;
