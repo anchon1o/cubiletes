@@ -7,6 +7,7 @@ const G = (o, a = '') => `<svg viewBox="0 0 100 100" aria-hidden="true"><path cl
 export const MAR = i => G(SIMB.mar[i]), CHOUR = () => G(SIMB.chourizo);
 export const dadiño = (v, tipo) => tipo === 'chur' && v === 6 ? CHOUR() : tipo === 'bau' ? `<svg viewBox="0 0 100 100" aria-hidden="true"><path class="c" d="${SIMB.bau[v].d}"/><path class="b" d="${SIMB.bau[v].o}"/></svg>` : S(D(32, 32, 56, v));
 export const ICONA = {
+  wimpout: S('<path class="a" d="' + Array.from({ length: 24 }, (_, i) => { const a = i * Math.PI / 12, R = i % 2 ? 19 : 29; return (i ? 'L' : 'M') + (32 + Math.sin(a) * R).toFixed(1) + ' ' + (32 - Math.cos(a) * R).toFixed(1); }).join('') + 'z"/>' + D(32, 32, 25, 5, 10)),
   dezmil: S(D(24, 27, 33, 5, -12) + D(43, 42, 27, 1, 14, 'a')),
   xenerala: S(F('M32 3l8.2 18.3 19.8 2.2-14.8 13.4 4.2 19.6L32 46.4 14.6 56.5l4.2-19.6L4 23.5l19.8-2.2z') + [[32, 23], [25, 29], [39, 29], [28, 37], [36, 37]].map(([x, y]) => `<circle class="b" cx="${x}" cy="${y}" r="2.7"/>`).join('')),
   iate: S(F('M9 5h38a3 3 0 0 1 3 3v49a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z') + [15, 25, 35, 45].map((y, i) => `<path class="b" d="M13 ${y}h13v4H13zM31 ${y}h${[12, 8, 6, 4][i]}v4H31z"/>`).join('') + '<rect class="b" x="33" y="34" width="31" height="30" rx="6"/>' + D(48, 48, 25, 5, 0, 'a')),

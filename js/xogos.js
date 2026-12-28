@@ -92,6 +92,63 @@ const dezmil = {
   }
 };
 
+/* ---------- Wimpout (Cosmic Wimpout): cinco dados, 1 = 10 puntos, 5 = 5, tríos e un sol comodín ---------- */
+// Devolve as maneiras legais de puntuar unha tirada: [{ x: índices, p: puntos, f: cara do trío, tren }], a mellor primeiro.
+// sol: posición (en v) do dado negro, que ten un sol no sitio do 3
+export function xogadasWimp(v, sol) {
+  const S = sol >= 0 && v[sol] === 3 ? sol : -1, ix = v.map((_, i) => i).filter(i => i !== S).sort((a, b) => (a === sol) - (b === sol)), de = f => ix.filter(i => v[i] === f), val = f => f === 1 ? 10 : f, O = [];
+  if (v.length === 5 && S < 0 && v.every(x => x === v[0])) return [{ x: v.map((_, i) => i), p: val(v[0]) * 100, f: 0, tren: v[0] }];
+  const pon = (x, f, p) => { const y = x.slice(); let t = p; ix.forEach(i => { if (!y.includes(i) && (v[i] === 1 || v[i] === 5)) { y.push(i); t += val(v[i]); } }); return { x: y, p: t, f }; };
+  const trio = [1, 2, 3, 4, 5, 6].find(f => de(f).length >= 3), pares = [1, 2, 3, 4, 5, 6].filter(f => de(f).length === 2);
+  if (S >= 0 && pares.length && !trio) pares.forEach(f => O.push(pon([...de(f), S], f, val(f) * 10))); // o sol cunha parella fai trío por forza
+  else { const b = trio ? pon(de(trio).slice(0, 3), trio, val(trio) * 10) : pon([], 0, 0); if (S >= 0) O.push({ ...b, x: [...b.x, S], p: b.p + 10 }); if (b.x.length) O.push(b); }
+  return O.sort((a, b) => b.p - a.p);
+}
+const wimpout = {
+  id: 'wimpout', min: 2, max: 8, nd: 5, uni: 'pts', ops: { meta: [300, 500, 200] },
+  novo(n, o) { const s = Object.assign(base(n, 5), { meta: o.meta, acum: 0, trio: 0, op: null, ops: [], dentro: Array(n).fill(false), fora: Array(n).fill(false) }); s.dados[4].tipo = 'sol'; return s; },
+  // por que hai que seguir tirando (ou null se un se pode plantar)
+  obriga(s) { const o = s.op; if (!o) return 'i_wrepite'; if (!libres(s).length) return 'i_wcinco'; if (o.f) return 'i_wtrio'; return !s.dentro[s.quenda] && s.acum + o.p < 35 ? 'i_w35' : null; },
+  pon(s, o) { s.op = o; s.dados.forEach((d, i) => { if (d.g !== 1) d.g = o && o.x.includes(i) ? 2 : 0; }); },
+  ctl(s) {
+    if (s.fase === 'tirar') return [TIRAR(5)];
+    const n = s.acum + (s.op ? s.op.p : 0), ob = this.obriga(s);
+    return [{ t: 'dados', toc: s.ops.length > 1 ? s.dados.map((d, i) => d.g !== 1 && s.ops.some(o => o.x.includes(i) !== s.op.x.includes(i)) ? i : -1).filter(i => i >= 0) : [] }, { t: 'info', k: ob || 'i_acum', p: { n, f: s.trio === 1 ? 10 : s.trio } },
+      TIRAR(libres(s).length || 5, 'tirar_n'), BTN('plantar', 'plantar_n', { n }, { off: !!ob })];
+  },
+  facer(s, a, x) {
+    const j = s.quenda;
+    if (a === 'tocar') { if (!s.op) return; const era = s.op.x.includes(x), o = s.ops.find(o => o.x.includes(x) !== era); if (o) this.pon(s, o); return; }
+    if (a === 'plantar' && s.fase === 'escoller' && !this.obriga(s)) {
+      const t = s.acum + s.op.p; s.puntos[j] += t; s.dentro[j] = true; di(s, 'm_suma', { j, n: t });
+      if (s.puntos[j] >= s.meta && s.ultima === undefined) { s.ultima = j; di(s, 'm_ultima', { j }); } return agarda(s, 1900);
+    }
+    if (a === 'tirar' && (s.fase === 'tirar' || s.fase === 'escoller')) {
+      if (s.fase === 'escoller' && s.op) { s.acum += s.op.p; s.trio = s.op.f; s.dados.forEach(d => { if (d.g === 2) d.g = 1; }); }
+      if (!libres(s).length) s.dados.forEach(d => { d.g = 0; });
+      const ix = libres(s); tira(s, ix); s.fase = 'escoller'; const v = ix.map(i => s.dados[i].v);
+      const O = xogadasWimp(v, ix.indexOf(4)).map(o => ({ ...o, x: o.x.map(k => ix[k]) }));
+      if (O.length && O[0].tren === 6) { s.puntos[j] = Math.max(s.meta, ...s.puntos.map(p => p + 1)); di(s, 'm_wgana', { j }); s.todo = j; return agarda(s, 3200); }
+      if (O.length && O[0].tren === 1) { s.fora[j] = true; s.puntos[j] = 0; s.mal = 1; di(s, 'm_wnova', { j }); return agarda(s, 3200); }
+      if (s.trio && !(O.length && O[0].tren) && ix.some(i => s.dados[i].v === s.trio && !(i === 4 && s.trio === 3))) { s.ops = []; this.pon(s, null); return di(s, 'm_wrepite', { n: s.trio === 1 ? 10 : s.trio }); }
+      if (!O.length) { s.acum = 0; s.mal = 1; di(s, 'm_wnada', { j }); return agarda(s, 2400); }
+      s.ops = O; this.pon(s, O[0]); return di(s, O[0].tren ? 'm_wtren' : O[0].f ? 'm_wtrio' : 'm_waparta', { n: O[0].p });
+    }
+    if (a === 'seguir') {
+      const vivos = s.fora.filter(f => !f).length; if (s.todo !== undefined) return fin(s);
+      if (vivos < 2) { fin(s); s.gan = [s.fora.indexOf(false)]; s.orde.sort((a, b) => s.fora[a] - s.fora[b]); return; }
+      const era = j; s.quenda = seguinte(s); if (s.quenda <= era) s.rolda++; s.acum = 0; s.trio = 0; s.op = null; s.ops = []; s.dados.forEach(d => { d.g = 0; });
+      if (s.quenda === s.ultima) return fin(s); s.fase = 'tirar'; di(s, 'm_quenda', { j: s.quenda });
+    }
+  },
+  bot(s) {
+    if (s.fase === 'tirar' || this.obriga(s)) return ['tirar'];
+    const j = s.quenda, t = s.acum + s.op.p, r = libres(s).length;
+    if (s.ultima !== undefined) return [s.puntos[j] + t > Math.max(...s.puntos) ? 'plantar' : 'tirar'];
+    return s.puntos[j] + t >= s.meta || t >= [0, 15, 20, 30, 45][r] ? ['plantar'] : ['tirar'];
+  }
+};
+
 /* ---------- familia «gardar e repetir»: Xeneral, póker, 421 ---------- */
 function melloraGardando(s, valor, mostras) { // Monte Carlo sinxelo: que dados gardar
   const v = vals(s), n = v.length; let mb = [], mv = -1e9;
@@ -593,12 +650,26 @@ const churrasco = {
   total: s => suma(s.dados.filter(d => d.g).map(d => Math.min(5, d.v))),
   alvo(s) { const t = this.total(s), j = s.quenda; if (!s.dados.some(d => d.g && d.v === 6)) return null; const r = s.pilas.findIndex((p, k) => k !== j && p.length && p[p.length - 1] === t); if (r >= 0) return { n: t, de: r }; const g = s.grella.filter(x => x <= t); return g.length ? { n: g[g.length - 1], de: -1 } : null; },
   taboa(s) { const a = s.fase === 'escoller' ? this.alvo(s) : null; return { t: 'grella', g: s.grella, tops: s.pilas.map(p => p[p.length - 1] || 0), alvo: a ? a.n : 0 }; },
+  // as seis caras: cantas saíron, cales están xa usadas e cal está escollida
+  grupos: s => ({ t: 'grupos', l: [1, 2, 3, 4, 5, 6].map(v => ({ v, n: s.dados.filter(d => d.g !== 1 && d.v === v).length, u: s.dados.filter(d => d.g === 1 && d.v === v).length, s: s.dados.some(d => d.g === 2 && d.v === v) })) }),
+  estado(s, a) { // por que se pode (ou non) coller peza
+    const n = this.total(s), min = Math.min(s.grella[0] || 99, ...s.pilas.map((p, j) => j !== s.quenda && p.length ? p[p.length - 1] : 99));
+    if (a) return { t: 'info', k: a.de >= 0 ? 'i_chrouba' : a.n === n ? 'i_chcolle' : 'i_chbaixa', p: a.de >= 0 ? { n, m: a.n, q: a.de } : { n, m: a.n } };
+    if (!s.dados.some(d => d.g)) return { t: 'info', k: 'i_chescolle' };
+    return { t: 'info', k: s.dados.some(d => d.g && d.v === 6) ? 'i_chpouco' : 'i_chsenverme', p: { n, m: min } };
+  },
+  mortas: s => { const c = new Set([...s.grella, ...s.pilas.flat()]); return Array.from({ length: 16 }, (_, i) => 21 + i).filter(n => !c.has(n)); },
   podes: s => { const g = new Set(vals(s, 1)); return s.dados.map((d, i) => d.g !== 1 && !g.has(d.v) ? i : -1).filter(i => i >= 0); },
   ctl(s) {
     if (s.fase === 'tirar') return [this.taboa(s), TIRAR(8)]; const e = vals(s, 2).length, a = this.alvo(s), l = libres(s).length;
-    return [{ t: 'dados', toc: this.podes(s) }, this.taboa(s), { t: 'info', k: 'i_total', p: { n: this.total(s) } }, Object.assign(TIRAR(l, 'tirar_n'), { off: !e || !l }), BTN('plantar', a ? 'coller_n' : 'coller', { n: a ? a.n : 0 }, { off: !e || !a })];
+    return [{ t: 'dados', toc: this.podes(s) }, this.taboa(s), this.grupos(s), this.estado(s, a), Object.assign(TIRAR(l, 'tirar_n'), { off: !e || !l }), BTN('plantar', !a ? 'coller' : a.de >= 0 ? 'roubar_n' : 'coller_n', { n: a ? a.n : 0 }, { off: !e || !a })];
   },
-  falla(s, k) { const j = s.quenda, p = s.pilas[j]; s.mal = 1; if (p.length) { const x = p.pop(); s.puntos[j] -= chourizos(x); s.grella.push(x); s.grella.sort((a, b) => a - b); const mx = s.grella[s.grella.length - 1]; if (mx !== x) s.grella.pop(); di(s, 'm_devolve', { j, n: x }); } else di(s, k, { j }); agarda(s, 2500); },
+  falla(s, k) { // devolve a súa peza de arriba e dáselle a volta á máis alta, agás que sexa a mesma. Sen pezas, non pasa nada
+    const j = s.quenda, p = s.pilas[j]; s.mal = 1;
+    if (p.length) { const x = p.pop(); s.puntos[j] -= chourizos(x); s.grella.push(x); s.grella.sort((a, b) => a - b); const mx = s.grella[s.grella.length - 1]; if (mx !== x) s.grella.pop(); di(s, mx !== x ? 'm_devolve2' : 'm_devolve', { j, n: x, m: mx }); } else di(s, k, { j });
+    agarda(s, 3600);
+  },
+  remata(s) { fin(s); const al = j => Math.max(0, ...s.pilas[j]); s.orde.sort((a, b) => s.puntos[b] - s.puntos[a] || al(b) - al(a)); s.gan = [s.orde[0]]; }, // empate: gaña a peza máis alta
   facer(s, a, x) {
     const j = s.quenda;
     if ((a === 'tocar' || a === 'escoller') && s.fase === 'escoller') { const i = Array.isArray(x) ? x[0] : x; if (!this.podes(s).includes(i)) return; const v = s.dados[i].v, xa = s.dados[i].g === 2; s.dados.forEach(d => { if (d.g !== 1) d.g = d.v === v && !xa ? 2 : 0; }); return; }
@@ -607,7 +678,7 @@ const churrasco = {
       if (!this.podes(s).length) return this.falla(s, 'm_chfalla'); return di(s, 'm_chgrupo', {});
     }
     if (a === 'plantar' && s.fase === 'escoller' && vals(s, 2).length) { const t = this.alvo(s); if (!t) return; if (t.de >= 0) { s.pilas[t.de].pop(); s.puntos[t.de] -= chourizos(t.n); di(s, 'm_churouba', { j, n: t.n, q: t.de }); } else { s.grella = s.grella.filter(y => y !== t.n); di(s, 'm_chucolle', { j, n: t.n }); } s.pilas[j].push(t.n); s.puntos[j] += chourizos(t.n); return agarda(s, 2000); }
-    if (a === 'seguir') { if (!s.grella.length) return fin(s); s.quenda = seguinte(s); if (!s.quenda) s.rolda++; s.dados.forEach(d => { d.g = 0; }); s.fase = 'tirar'; di(s, 'm_quenda', { j: s.quenda }); }
+    if (a === 'seguir') { if (!s.grella.length) return this.remata(s); s.quenda = seguinte(s); if (!s.quenda) s.rolda++; s.dados.forEach(d => { d.g = 0; }); s.fase = 'tirar'; di(s, 'm_quenda', { j: s.quenda }); }
   },
   bot(s) {
     if (s.fase === 'tirar') return ['tirar']; const l = libres(s).length;
@@ -744,7 +815,7 @@ const guirg = {
   bot(s) { if (s.fase === 'envite') return [Math.random() < (Math.abs(7 - s.pr) < 2 ? .6 : .2) ? 'envidar' : 'pasar']; if (s.fase === 'resposta') return [Math.random() < .75 ? 'aceptar' : 'retirarse']; return ['tirar']; }
 };
 
-export const XOGOS = [dezmil, xenerala, iate, poker, dudo, mia, choque, cumes, churrasco, percebes, furanchos, filas, murcia, guirg, caixa, barco, medianoite, tresfora, x421, porco, chin, chohan, bau, bobing];
+export const XOGOS = [dezmil, wimpout, xenerala, iate, poker, dudo, mia, choque, cumes, churrasco, percebes, furanchos, filas, murcia, guirg, caixa, barco, medianoite, tresfora, x421, porco, chin, chohan, bau, bobing];
 XOGOS.forEach(x => { if (!x.activos) x.activos = s => [s.quenda]; });
 export const xogo = id => XOGOS.find(x => x.id === id);
 export const activos = (g, s) => s.fin || s.fase === 'agarda' ? [] : g.activos(s);
