@@ -92,7 +92,7 @@ const dezmil = {
   }
 };
 
-/* ---------- Wimpout (Cosmic Wimpout): cinco dados, 1 = 10 puntos, 5 = 5, tríos e un sol comodín ---------- */
+/* ---------- Wimpout (Cosmic Wimpout): cinco dados, tríos e un sol comodín. Caras orixinais: 1→«10» · 2 lúas · 3 triángulos · 4 raios · 5→«5» · 6 estrelas ---------- */
 // Devolve as maneiras legais de puntuar unha tirada: [{ x: índices, p: puntos, f: cara do trío, tren }], a mellor primeiro.
 // sol: posición (en v) do dado negro, que ten un sol no sitio do 3
 export function xogadasWimp(v, sol) {
@@ -105,15 +105,15 @@ export function xogadasWimp(v, sol) {
   return O.sort((a, b) => b.p - a.p);
 }
 const wimpout = {
-  id: 'wimpout', min: 2, max: 8, nd: 5, uni: 'pts', ops: { meta: [300, 500, 200] },
-  novo(n, o) { const s = Object.assign(base(n, 5), { meta: o.meta, acum: 0, trio: 0, op: null, ops: [], dentro: Array(n).fill(false), fora: Array(n).fill(false) }); s.dados[4].tipo = 'sol'; return s; },
+  id: 'wimpout', min: 2, max: 8, nd: 5, uni: 'pts', ops: { meta: [300, 500, 200], sol: [1, 0], dad: [1, 0] },
+  novo(n, o) { const s = Object.assign(base(n, 5), { meta: o.meta, acum: 0, trio: 0, op: null, ops: [], dentro: Array(n).fill(false), fora: Array(n).fill(false) }); s.sol = o.sol !== 0; s.orix = o.dad !== 0; if (s.orix) s.dados.forEach(d => { d.tipo = 'wimp'; }); if (s.sol) s.dados[4].tipo = s.orix ? 'wsol' : 'sol'; return s; },
   // por que hai que seguir tirando (ou null se un se pode plantar)
   obriga(s) { const o = s.op; if (!o) return 'i_wrepite'; if (!libres(s).length) return 'i_wcinco'; if (o.f) return 'i_wtrio'; return !s.dentro[s.quenda] && s.acum + o.p < 35 ? 'i_w35' : null; },
   pon(s, o) { s.op = o; s.dados.forEach((d, i) => { if (d.g !== 1) d.g = o && o.x.includes(i) ? 2 : 0; }); },
   ctl(s) {
     if (s.fase === 'tirar') return [TIRAR(5)];
     const n = s.acum + (s.op ? s.op.p : 0), ob = this.obriga(s);
-    return [{ t: 'dados', toc: s.ops.length > 1 ? s.dados.map((d, i) => d.g !== 1 && s.ops.some(o => o.x.includes(i) !== s.op.x.includes(i)) ? i : -1).filter(i => i >= 0) : [] }, { t: 'info', k: ob || 'i_acum', p: { n, f: s.trio === 1 ? 10 : s.trio } },
+    return [{ t: 'dados', toc: s.ops.length > 1 ? s.dados.map((d, i) => d.g !== 1 && s.ops.some(o => o.x.includes(i) !== s.op.x.includes(i)) ? i : -1).filter(i => i >= 0) : [] }, { t: 'info', k: ob || 'i_acum', p: { n, f: s.trio === 1 && s.orix ? 10 : s.trio } },
       TIRAR(libres(s).length || 5, 'tirar_n'), BTN('plantar', 'plantar_n', { n }, { off: !!ob })];
   },
   facer(s, a, x) {
@@ -127,10 +127,10 @@ const wimpout = {
       if (s.fase === 'escoller' && s.op) { s.acum += s.op.p; s.trio = s.op.f; s.dados.forEach(d => { if (d.g === 2) d.g = 1; }); }
       if (!libres(s).length) s.dados.forEach(d => { d.g = 0; });
       const ix = libres(s); tira(s, ix); s.fase = 'escoller'; const v = ix.map(i => s.dados[i].v);
-      const O = xogadasWimp(v, ix.indexOf(4)).map(o => ({ ...o, x: o.x.map(k => ix[k]) }));
+      const O = xogadasWimp(v, s.sol ? ix.indexOf(4) : -1).map(o => ({ ...o, x: o.x.map(k => ix[k]) }));
       if (O.length && O[0].tren === 6) { s.puntos[j] = Math.max(s.meta, ...s.puntos.map(p => p + 1)); di(s, 'm_wgana', { j }); s.todo = j; return agarda(s, 3200); }
       if (O.length && O[0].tren === 1) { s.fora[j] = true; s.puntos[j] = 0; s.mal = 1; di(s, 'm_wnova', { j }); return agarda(s, 3200); }
-      if (s.trio && !(O.length && O[0].tren) && ix.some(i => s.dados[i].v === s.trio && !(i === 4 && s.trio === 3))) { s.ops = []; this.pon(s, null); return di(s, 'm_wrepite', { n: s.trio === 1 ? 10 : s.trio }); }
+      if (s.trio && !(O.length && O[0].tren) && ix.some(i => s.dados[i].v === s.trio && !(s.sol && i === 4 && s.trio === 3))) { s.ops = []; this.pon(s, null); return di(s, 'm_wrepite', { n: s.trio === 1 && s.orix ? 10 : s.trio }); }
       if (!O.length) { s.acum = 0; s.mal = 1; di(s, 'm_wnada', { j }); return agarda(s, 2400); }
       s.ops = O; this.pon(s, O[0]); return di(s, O[0].tren ? 'm_wtren' : O[0].f ? 'm_wtrio' : 'm_waparta', { n: O[0].p });
     }

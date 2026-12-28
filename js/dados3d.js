@@ -68,9 +68,9 @@ const PTS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]],
 const COR = ['#d42f38', '#e0a912', '#2f9150', '#2a74bd'], MAR = ['#2f8f5b', '#e0a52a', '#c9362c'];
 function forma(g, X, Y, r, i) { g.beginPath(); if (i === 1) { g.moveTo(X, Y - r * 1.25); g.lineTo(X + r * 1.25, Y + r); g.lineTo(X - r * 1.25, Y + r); g.closePath(); } else if (i === 2) g.rect(X - r, Y - r, r * 2, r * 2); else if (i === 3) { g.moveTo(X, Y - r * 1.4); g.lineTo(X + r * 1.4, Y); g.lineTo(X, Y + r * 1.4); g.lineTo(X - r * 1.4, Y); g.closePath(); } else g.arc(X, Y, r, 0, 7); g.fill(); }
 function pintaCara(g, w, v, tipo, P0, id, relevo) {
-  if (tipo === 'sol') { if (!P0.mask && !relevo) P0 = { ...P0, dado: id === 'casino' ? '#f5ecd6' : id === 'deco' ? '#d9b25f' : id === 'vineta' ? '#11161c' : P0.punto, punto: id === 'casino' ? '#a50e1a' : id === 'deco' ? '#0c0d10' : P0.dado, as: id === 'casino' ? '#a50e1a' : id === 'deco' ? '#0c0d10' : P0.dado }; if (v === 3) { // sol comodín
+  if (tipo === 'sol' || tipo === 'wsol') { if (!P0.mask && !relevo) P0 = { ...P0, dado: id === 'casino' ? '#f5ecd6' : id === 'deco' ? '#d9b25f' : id === 'vineta' ? '#11161c' : P0.punto, punto: id === 'casino' ? '#a50e1a' : id === 'deco' ? '#0c0d10' : P0.dado, as: id === 'casino' ? '#a50e1a' : id === 'deco' ? '#0c0d10' : P0.dado }; if (v === 3) { // sol comodín
     g.fillStyle = relevo ? '#fff' : P0.dado; g.fillRect(0, 0, w, w); g.fillStyle = relevo ? '#000' : id === 'pixel' ? P0.punto : id === 'casino' ? '#c4101f' : id === 'deco' ? '#0c0d10' : '#ffb52e'; g.beginPath();
-    for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, R = w * (i % 2 ? .25 : i % 4 ? .34 : .43); g.lineTo(w / 2 + Math.sin(a) * R, w / 2 - Math.cos(a) * R); } g.fill(); g.fillStyle = relevo ? '#666' : P0.dado; g.beginPath(); g.arc(w / 2, w / 2, w * .175, 0, 7); g.arc(w / 2, w / 2, w * .13, 0, 7, true); g.fill(); return; } tipo = 'num'; }
+    for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, R = w * (i % 2 ? .25 : i % 4 ? .34 : .43); g.lineTo(w / 2 + Math.sin(a) * R, w / 2 - Math.cos(a) * R); } g.fill(); g.fillStyle = relevo ? '#666' : P0.dado; g.beginPath(); g.arc(w / 2, w / 2, w * .175, 0, 7); g.arc(w / 2, w / 2, w * .13, 0, 7, true); g.fill(); return; } tipo = tipo === 'sol' ? 'num' : 'wimp'; }
   const ci = /^(cor|mar)/.test(tipo) ? +tipo[3] : -1, mono = id === 'pixel', P = ci < 0 || P0.mask ? P0 : { ...P0, dado: mono ? (tipo[0] === 'm' ? ['#ffffff', '#ffffff', '#5c5c5c'][ci] : '#ffffff') : tipo[0] === 'c' ? COR[ci] : MAR[ci], punto: mono ? (tipo === 'mar2' ? '#ffffff' : '#000000') : '#ffffff', as: '#ffffff' };
   if (ci >= 0) {
     g.fillStyle = relevo ? '#fff' : P.dado; g.fillRect(0, 0, w, w); g.fillStyle = relevo ? '#000' : P.punto;
@@ -80,6 +80,22 @@ function pintaCara(g, w, v, tipo, P0, id, relevo) {
   }
   const fondo = relevo ? '#fff' : tipo === 'poker' && ['casino', 'deco'].includes(id) ? '#f5ecd6' : P.dado, tinta = relevo ? '#000' : P.punto; g.fillStyle = fondo; g.fillRect(0, 0, w, w);
   if (!relevo && id === 'taberna') { const r = sem(v * 97); for (let i = 0; i < 130; i++) { g.strokeStyle = `rgba(120,78,34,${r() * .13})`; g.lineWidth = 1 + r() * 2; const x = r() * w, y = r() * w; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - .5) * 20, y + 20 + r() * 40); g.stroke(); } const q = g.createRadialGradient(w / 2, w / 2, w * .3, w / 2, w / 2, w * .72); q.addColorStop(0, 'rgba(110,62,20,0)'); q.addColorStop(1, 'rgba(110,62,20,.5)'); g.fillStyle = q; g.fillRect(0, 0, w, w); }
+  if (tipo === 'wimp') { // dado de Wimpout: 10 e 5 en número; lúas, triángulos, raios e estrelas en grupos de 2, 3, 4 e 6
+    g.fillStyle = tinta;
+    if (v === 1 || v === 5) {
+      if (!relevo) g.fillStyle = P.as; const q = v === 1 ? '10' : '5'; g.font = `900 ${w * (v === 1 ? .66 : .8)}px ${id === 'pixel' ? '"Jersey 10"' : id === 'noir' ? '"Big Shoulders Display"' : '"Abril Fatface"'}, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const m = g.measureText(q); g.fillText(q, w / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, w / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); return;
+    }
+    const L = { 2: [[-.21, -.2], [.21, .2]], 3: [[0, -.22], [-.23, .19], [.23, .19]], 4: [[-.21, -.21], [.21, -.21], [-.21, .21], [.21, .21]], 6: [[-.21, -.28], [.21, -.28], [-.21, 0], [.21, 0], [-.21, .28], [.21, .28]] }[v], R = w * { 2: .2, 3: .17, 4: .19, 6: .135 }[v];
+    for (const [x, y] of L) {
+      g.save(); g.translate(w / 2 + x * w, w / 2 + y * w); g.scale(R, R); g.beginPath();
+      if (v === 2) { g.arc(0, 0, 1, .9, 5.38); g.arc(.42, 0, .8, 4.95, 1.33, true); }
+      else if (v === 3) { g.moveTo(0, -1); g.lineTo(1.08, .85); g.lineTo(-1.08, .85); }
+      else if (v === 4) { g.moveTo(.3, -1.05); g.lineTo(-.68, .16); g.lineTo(-.06, .16); g.lineTo(-.32, 1.05); g.lineTo(.68, -.24); g.lineTo(.06, -.24); }
+      else for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, k = i % 2 ? .46 : 1.08; g.lineTo(Math.sin(a) * k, -Math.cos(a) * k); }
+      g.closePath(); g.fill(); g.restore();
+    }
+    return;
+  }
   if (tipo === 'x' && v === 1) { g.strokeStyle = relevo ? '#000' : P.as; g.lineWidth = w * .15; g.lineCap = id === 'pixel' ? 'butt' : 'round'; g.beginPath(); g.moveTo(w * .28, w * .28); g.lineTo(w * .72, w * .72); g.moveTo(w * .72, w * .28); g.lineTo(w * .28, w * .72); g.stroke(); return; }
   if (tipo === 'chur' && v === 6) { g.save(); g.translate(w * .15, w * .15); g.scale(w * .007, w * .007); g.fillStyle = relevo ? '#000' : P.as; g.fill(new Path2D(SIMB.chourizo.d)); g.fillStyle = relevo ? '#555' : P.dado; g.fill(new Path2D(SIMB.chourizo.o)); g.restore(); return; }
   if (tipo === 'num' || tipo === 'x' || tipo === 'chur') {
@@ -194,7 +210,7 @@ export class Mesa3D {
   caras(tipo) { // seis materiais, un por valor
     return this.fc[tipo] = this.fc[tipo] || [0, 1, 2, 3, 4, 5, 6].map(v => {
       if (!v) return null; const P = this.P, tx = (rel) => { const t = new THREE.CanvasTexture(lenzo((g, w) => pintaCara(g, w, v, tipo, P, this.id, rel), 256)); t.anisotropy = 4; if (!rel) t.colorSpace = THREE.SRGBColorSpace; return t; };
-      const m = this.material('#fff', { map: tx(false), bump: P.toon ? null : tx(true), brillo: /^(cor|mar|pok|sol)/.test(tipo) ? undefined : P.brillo }); if (P.metalPunto && tipo !== 'poker' && tipo !== 'sol') { const c = lenzo((g, w) => { pintaCara(g, w, v, tipo, { mask: 1, dado: '#000', punto: /^(cor|mar)/.test(tipo) ? '#000' : '#fff', as: '#fff' }, this.id === 'deco' ? 'deco' : '', false); }, 256); m.metalnessMap = new THREE.CanvasTexture(c); m.metalness = .55; m.envMapIntensity = P.env; } if (P.env) m.envMapIntensity = P.env; return m;
+      const m = this.material('#fff', { map: tx(false), bump: P.toon ? null : tx(true), brillo: /^(cor|mar|pok|sol|w)/.test(tipo) ? undefined : P.brillo }); if (P.metalPunto && !/^(poker|sol|w)/.test(tipo)) { const c = lenzo((g, w) => { pintaCara(g, w, v, tipo, { mask: 1, dado: '#000', punto: /^(cor|mar)/.test(tipo) ? '#000' : '#fff', as: '#fff' }, this.id === 'deco' ? 'deco' : '', false); }, 256); m.metalnessMap = new THREE.CanvasTexture(c); m.metalness = .55; m.envMapIntensity = P.env; } if (P.env) m.envMapIntensity = P.env; return m;
     });
   }
   novoDado(tipo) { const g = new THREE.Group(), m = new THREE.Mesh(this.geo); m.castShadow = m.receiveShadow = true; const f = new THREE.Mesh(this.geoFio); g.add(m, f); const d = { g, m, f, tipo, et: XIROS[0], v: 1, p: V(0, MEDIO, 0), q: new THREE.Quaternion(), rp: V(0, MEDIO, 0), rq: new THREE.Quaternion(), esc: 1, escO: 1, on: false }; this.viste(d); return d; }
