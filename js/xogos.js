@@ -1105,9 +1105,105 @@ const guirg = {
   bot(s) { if (s.fase === 'envite') return [Math.random() < (Math.abs(7 - s.pr) < 2 ? .6 : .2) ? 'envidar' : 'pasar']; if (s.fase === 'resposta') return [Math.random() < .75 ? 'aceptar' : 'retirarse']; return ['tirar']; }
 };
 
-export const XOGOS = [dezmil, wimpout, xenerala, iate, poker, dudo, mia, buttonmen, knuckle, choque, cumes, churrasco, percebes, marciano, furanchos, filas, qwinto, craps, murcia, guirg, caixa, barco, medianoite, tresfora, x421, porco, dropdead, escaravello, lcr, cthulhu, perinola, chin, chohan, bau, bobing];
-XOGOS.forEach(x => { if (!x.activos) x.activos = s => [s.quenda]; });
-export const xogo = id => XOGOS.find(x => x.id === id);
+
+/* ---------- Decatlón (Reiner Knizia): dez probas ----------
+   run: grupos de dados que se fixan enteiros, con 5 repeticións en total · lonx: carreira (máx. 8) e salto · peso: un a un, sen 1
+   alt: superar o listón · lanza: gardar pares (disco) ou impares (xavelina) */
+export const PROBAS = [{ t: 'run', g: [4, 4], neg: 1 }, { t: 'lonx', n: 5 }, { t: 'peso', n: 8 }, { t: 'alt', n: 5 }, { t: 'run', g: [2, 2, 2, 2], neg: 1 }, { t: 'run', g: [5] }, { t: 'lanza', n: 5, r: 0 }, { t: 'alt', n: 0 }, { t: 'lanza', n: 6, r: 1 }, { t: 'run', g: Array(8).fill(1), neg: 1 }];
+const valRun = (v, neg) => suma(v.map(q => neg && q === 6 ? -6 : q));
+const distr = (() => { const m = {}; return (n, neg) => { const k = n + (neg ? 'n' : ''); if (m[k]) return m[k]; let d = { 0: 1 }; for (let i = 0; i < n; i++) { const e = {}; for (const a in d) for (let q = 1; q <= 6; q++) { const y = +a + (neg && q === 6 ? -6 : q); e[y] = (e[y] || 0) + d[a] / 6; } d = e; } return m[k] = d; }; })();
+const futuro = (() => { const m = {}; return function f(q, g, r) { const P = PROBAS[q]; if (g >= P.g.length) return 0; const k = q + '-' + g + '-' + r; if (k in m) return m[k]; const D = distr(P.g[g], P.neg), segue = f(q, g + 1, r), outra = r ? f(q, g, r - 1) : -1e9; let e = 0; for (const a in D) e += D[a] * Math.max(+a + segue, outra); return m[k] = e; }; })();
+const pSalto = (() => { const m = {}; return (n, h) => { const k = n + '-' + h; if (k in m) return m[k]; let d = { 0: 1 }; for (let i = 0; i < n; i++) { const e = {}; for (const a in d) for (let q = 2; q <= 6; q++) e[+a + q] = (e[+a + q] || 0) + d[a] / 6; d = e; } let p = 0; for (const a in d) if (+a >= h) p += d[a]; return m[k] = p; }; })();
+const decatlon = {
+  id: 'decatlon', min: 1, max: 6, nd: 8, uni: 'pts', ops: {},
+  novo(n) { const s = Object.assign(base(n, 8), { roldas: 10, res: Array.from({ length: n }, () => Array(10).fill(null)) }); this.arranca(s); return s; },
+  taboa: () => ({ t: 'dec' }),
+  proba: s => PROBAS[s.rolda - 1],
+  arranca(s) { Object.assign(s, { int: 1, mel: null, rep: 5, alt: 10, falla: 0 }); this.intento(s); di(s, 'm_dcproba', { c: 'dc' + (s.rolda - 1), j: s.quenda }); },
+  intento(s) { const P = this.proba(s); s.gr = 0; s.sub = 0; s.fase = 'tirar'; if (P.t === 'alt' && !P.n) s.dados = novosDados(Math.min(8, Math.ceil(s.alt / 4))); else s.dados = novosDados(P.n || suma(P.g)); s.voan = this.prox(s); },
+  grupo(s) { const g = this.proba(s).g, a = suma(g.slice(0, s.gr)); return Array.from({ length: g[s.gr] }, (_, i) => a + i); },
+  prox(s) { const P = this.proba(s); return P.t === 'run' ? this.grupo(s) : P.t === 'peso' ? [s.dados.findIndex(d => !d.v)].filter(i => i >= 0) : P.t === 'alt' ? s.dados.map((_, i) => i) : libres(s); },
+  total(s) { const P = this.proba(s); return P.t === 'run' ? valRun(vals(s), P.neg) : P.t === 'peso' ? suma(vals(s)) : suma(s.dados.filter(d => d.g).map(d => d.v)); },
+  // dados que se poden apartar nesta tirada
+  boas(s) { const P = this.proba(s), f = suma(vals(s, 1)); return s.dados.map((d, i) => d.g === 1 || !d.v ? -1 : P.t === 'lanza' ? (d.v % 2 === P.r ? i : -1) : s.sub || f + d.v <= 8 ? i : -1).filter(i => i >= 0); },
+  ctl(s) {
+    const P = this.proba(s), e = s.rolda - 1, n = this.total(s), r = [{ t: 'info', k: 'dh_' + e }], sel = vals(s, 2).length, q = libres(s).length;
+    if (P.t === 'run') { r.push({ t: 'info', k: 'i_dcrun', p: { r: s.rep, n } }); return s.fase === 'tirar' ? [...r, TIRAR(P.g[s.gr], 'tirar_n')] : [...r, Object.assign(TIRAR(P.g[s.gr], 'repetir'), { quedan: s.rep }), BTN('vale', 'vale_n', { n: valRun(this.grupo(s).map(i => s.dados[i].v), P.neg) })]; }
+    if (P.t === 'alt') return [...r, { t: 'info', k: 'i_dcalt', p: { h: s.alt, f: s.falla } }, ...(P.n ? [] : [{ t: 'opcs', a: 'cantos', que: 'num', m: 8, l: [1, 2, 3, 4, 5, 6, 7, 8].map(x => ({ x, on: x === s.dados.length })) }]), Object.assign(TIRAR(s.dados.length, 'tirar_n'), { off: s.dados.length * 6 < s.alt }), ...(!s.falla && s.alt + 2 <= (P.n ? 30 : 48) ? [BTN('subir', 'dc_subir', { n: s.alt + 2 })] : [])];
+    r.push(P.t === 'lonx' && !s.sub ? { t: 'info', k: 'i_dccar', p: { i: s.int, n, b: s.mel || 0 } } : { t: 'info', k: 'i_dcint', p: { i: s.int, n, b: s.mel || 0 } });
+    if (s.fase === 'tirar') return [...r, TIRAR(P.t === 'peso' ? 1 : s.dados.length, 'tirar_n')];
+    if (P.t === 'peso') return [...r, TIRAR(1, 'tirar_n'), BTN('vale', 'vale_n', { n })];
+    const pasa = P.t === 'lonx' && !s.sub && n > 8, mais = Object.assign(TIRAR(q, 'tirar_n'), { off: !sel || !q || pasa });
+    return [{ t: 'dados', toc: this.boas(s).concat(s.dados.map((d, i) => d.g === 2 ? i : -1).filter(i => i >= 0)) }, ...r, ...(q ? [mais] : []), P.t === 'lonx' && !s.sub ? BTN('vale', 'dc_saltar', { n: s.dados.length - q }, { off: !sel || pasa }) : BTN('vale', 'vale_n', { n }, { off: !sel || s.sub && q > 0 })];
+  },
+  // remata un intento: v é o resultado ou null se foi nulo
+  remata(s, v, ms) { const P = this.proba(s); if (v !== null && (s.mel === null || v > s.mel)) s.mel = v; if (v === null) s.mal = 1; agarda(s, ms || 1700, P.t !== 'run' && s.int < 3 ? 'intento' : 'proba'); },
+  facer(s, a, x) {
+    const P = this.proba(s), j = s.quenda;
+    if (a === 'seguir') {
+      if (s.segue === 'grupo') { s.dados.forEach(d => { if (d.v) d.g = 1; }); s.gr++; s.fase = 'tirar'; s.voan = this.prox(s); return di(s, 'm_dcgrupo', { n: this.total(s) }); }
+      if (s.segue === 'intento') { s.int++; this.intento(s); return di(s, 'm_dcint', { j, i: s.int }); }
+      if (s.segue === 'salto') { this.intento(s); return di(s, 'm_dclist', { h: s.alt }); }
+      s.res[j][s.rolda - 1] = s.mel || 0; s.puntos[j] = suma(s.res[j]);
+      pasa(s); if (!s.fin) this.arranca(s); return;
+    }
+    if (s.fase !== 'tirar' && s.fase !== 'escoller') return;
+    if (P.t === 'run') {
+      if (a === 'tirar') { if (s.fase === 'escoller') { if (!s.rep) return; s.rep--; } const ix = this.grupo(s); tira(s, ix); s.fase = 'escoller'; const n = valRun(ix.map(i => s.dados[i].v), P.neg); di(s, P.neg && ix.some(i => s.dados[i].v === 6) ? 'm_dcseis' : 'm_dcsuma', { n }); if (!s.rep) this.fixa(s); return; }
+      if (a === 'vale' && s.fase === 'escoller') return this.fixa(s, 350); return;
+    }
+    if (P.t === 'peso') {
+      if (a === 'tirar') { const i = this.prox(s)[0]; if (i === undefined) return; s.dados.forEach(d => { if (d.v) d.g = 1; }); tira(s, [i]); s.voan = this.prox(s); if (s.dados[i].v === 1) { di(s, 'm_dcnulo1', { j }); return this.remata(s, null); } s.fase = 'escoller'; const n = this.total(s); if (i === 7) { di(s, 'm_dcval', { n }); return this.remata(s, n); } return di(s, 'm_dcpeso', { n }); }
+      if (a === 'vale' && s.fase === 'escoller') { const n = this.total(s); di(s, 'm_dcval', { n }); return this.remata(s, n); } return;
+    }
+    if (P.t === 'alt') {
+      const max = P.n ? 30 : 48;
+      if (a === 'cantos' && !P.n && x >= 1 && x <= 8) { s.dados = novosDados(x); s.voan = this.prox(s); return; }
+      if (a === 'subir' && !s.falla && s.alt + 2 <= max) { s.alt += 2; const d = s.dados.length; this.intento(s); if (!P.n && d * 6 >= s.alt && d > s.dados.length) s.dados = novosDados(d); s.voan = this.prox(s); return di(s, 'm_dclist', { h: s.alt }); }
+      if (a !== 'tirar' || s.dados.length * 6 < s.alt) return;
+      tira(s, this.prox(s)); const v = vals(s), n = suma(v), h = s.alt;
+      if (n >= h && (P.n || !v.includes(1))) { s.mel = h; s.alt += 2; s.falla = 0; di(s, 'm_dcpasa', { n, h }); return agarda(s, 1500, s.alt > max ? 'proba' : 'salto'); }
+      s.falla++; s.mal = 1; di(s, n >= h ? 'm_dcun' : 'm_dcderr', { n, h, f: s.falla }); return agarda(s, 1700, s.falla >= 3 ? 'proba' : 'salto');
+    }
+    if (a === 'tocar' && s.fase === 'escoller') { const d = s.dados[x]; if (d && d.g === 2) d.g = 0; else if (this.boas(s).includes(x)) d.g = 2; return; }
+    if (a === 'escoller' && s.fase === 'escoller') { const b = this.boas(s); s.dados.forEach((d, i) => { if (d.g !== 1) d.g = x.includes(i) && b.includes(i) ? 2 : 0; }); return; }
+    const pasada = P.t === 'lonx' && !s.sub;
+    if (s.fase === 'escoller' && (!vals(s, 2).length || pasada && this.total(s) > 8)) return;
+    if (a === 'tirar') {
+      if (s.fase === 'escoller') { if (!libres(s).length) return; s.dados.forEach(d => { if (d.g === 2) d.g = 1; }); }
+      const ix = libres(s); tira(s, ix); s.fase = 'escoller';
+      if (!this.boas(s).length) { di(s, pasada ? 'm_dcpisa' : P.r ? 'm_dcpar' : 'm_dcimp', { j }); return this.remata(s, null); }
+      if (s.sub && ix.length === 1) { s.dados[ix[0]].g = 2; const n = this.total(s); di(s, 'm_dcval', { n }); return this.remata(s, n); }
+      return di(s, pasada ? 'm_dccar' : s.sub ? 'm_dcsalta' : P.r ? 'm_dcxav' : 'm_dcdisco', {});
+    }
+    if (a === 'vale' && s.fase === 'escoller') {
+      if (pasada) { const k = s.dados.filter(d => d.g).length; s.sub = 1; s.dados = novosDados(k); s.fase = 'tirar'; s.voan = this.prox(s); return di(s, 'm_dcvai', { n: k }); }
+      if (s.sub && libres(s).length) return; const n = this.total(s); di(s, 'm_dcval', { n }); return this.remata(s, n);
+    }
+  },
+  fixa(s, ms) { if (s.gr + 1 < this.proba(s).g.length) return agarda(s, ms || 1100, 'grupo'); const n = this.total(s); di(s, 'm_dcval', { n }); this.remata(s, n, 1900); },
+  bot(s) {
+    const P = this.proba(s), e = s.rolda - 1, b = s.mel || 0;
+    if (P.t === 'alt') { if (!s.falla && s.alt < (P.n ? 14 : 12)) return ['subir']; if (!P.n) { let m = 1; for (let k = 2; k <= 8; k++) if (pSalto(k, s.alt) > pSalto(m, s.alt)) m = k; if (m !== s.dados.length) return ['cantos', m]; } return ['tirar']; }
+    if (s.fase === 'tirar') return ['tirar'];
+    if (P.t === 'run') { const n = valRun(this.grupo(s).map(i => s.dados[i].v), P.neg); return [n + futuro(e, s.gr + 1, s.rep) >= futuro(e, s.gr, s.rep - 1) ? 'vale' : 'tirar']; }
+    if (P.t === 'peso') { const n = this.total(s); return [n > b && n >= 20 ? 'vale' : 'tirar']; }
+    const ix = this.boas(s), v = i => s.dados[i].v;
+    if (!vals(s, 2).length) {
+      if (P.t === 'lonx' && !s.sub) { const o = ix.slice().sort((p, q) => v(p) - v(q)), un = o.filter(i => v(i) === 1); return ['escoller', un.length && suma(vals(s, 1)) + un.length <= 8 ? un : [o[0]]]; }
+      const mx = Math.max(...ix.map(v)); return ['escoller', s.sub || mx >= 5 ? ix.filter(i => v(i) === mx && (mx >= 5 || i === ix.find(k => v(k) === mx))) : [ix.find(i => v(i) === mx)]];
+    }
+    const q = libres(s).length, n = this.total(s); if (!q) return ['vale']; if (s.sub) return ['tirar'];
+    if (P.t === 'lonx') { const k = s.dados.length - q, sobra = 8 - n, p = sobra < 1 ? 0 : 1 - ((6 - Math.min(6, sobra)) / 6) ** q; return [p * 4.7 * (k + 1) > 4.7 * k ? 'tirar' : 'vale']; }
+    return [n > b && n >= (1 - .5 ** q) * (n + (q > 1 ? 5 : 4)) ? 'vale' : 'tirar'];
+  }
+};
+export const XOGOS = [dezmil, xenerala, iate, poker, dudo, mia, buttonmen, knuckle, choque, cumes, churrasco, percebes, marciano, furanchos, filas, qwinto, craps, murcia, guirg, caixa, barco, medianoite, tresfora, x421, porco, dropdead, decatlon, escaravello, lcr, cthulhu, perinola, chin, chohan, bau, bobing];
+// modalidades dun mesmo xogo: comparten botón na portada e escóllense ao preparar a partida
+dezmil.vars = wimpout.vars = ['dezmil', 'wimpout'];
+export const TODOS = [...XOGOS, wimpout];
+TODOS.forEach(x => { if (!x.activos) x.activos = s => [s.quenda]; });
+export const xogo = id => TODOS.find(x => x.id === id);
 export const activos = (g, s) => s.fin || s.fase === 'agarda' ? [] : g.activos(s);
 // o que pode ver cada asento (para os móbiles)
 export function limpa(g, s, j) {
