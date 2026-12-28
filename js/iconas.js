@@ -5,8 +5,18 @@ const D = (x, y, s, v, r = 0, a = '') => `<g transform="translate(${x} ${y}) rot
 const S = x => `<svg viewBox="0 0 64 64" aria-hidden="true">${x}</svg>`, F = (d, a = '', t = '') => `<path class="c ${a}" d="${d}" ${t}/>`;
 const G = (o, a = '') => `<svg viewBox="0 0 100 100" aria-hidden="true"><path class="c ${a}" d="${o.d}"/><path class="b" d="${o.o}"/></svg>`;
 export const MAR = i => G(SIMB.mar[i]), CHOUR = () => G(SIMB.chourizo);
-export const dadiño = (v, tipo) => tipo === 'chur' && v === 6 ? CHOUR() : tipo === 'bau' ? `<svg viewBox="0 0 100 100" aria-hidden="true"><path class="c" d="${SIMB.bau[v].d}"/><path class="b" d="${SIMB.bau[v].o}"/></svg>` : S(D(32, 32, 56, v));
+export const dadiño = (v, tipo) => tipo === 'mart' ? G(SIMB.mart[v]) : tipo === 'chur' && v === 6 ? CHOUR() : tipo === 'bau' ? `<svg viewBox="0 0 100 100" aria-hidden="true"><path class="c" d="${SIMB.bau[v].d}"/><path class="b" d="${SIMB.bau[v].o}"/></svg>` : S(D(32, 32, 56, v));
+// Escaravello por pezas: b[v] = cantas ten xa de cada cara; o que falta vese en liña
+export function BICHO(b) {
+  const e = (v, i) => `class="${b[v] > i ? 'c' + (v === 5 || v === 4 ? ' a' : '') : 'f'}"`, pata = [['M37 56L20 47L11 51', 'M83 56L100 47L109 51'], ['M34 72L15 72L8 79', 'M86 72L105 72L112 79'], ['M39 89L23 98L18 109', 'M81 89L97 98L102 109']];
+  return `<svg viewBox="0 0 120 120" class="bicho" aria-hidden="true">${pata.flat().map((d, i) => `<path d="${d}" class="${b[3] > i ? 'l' : 'fl'}"/>`).join('')}${['M53 22C50 12 43 7 34 8', 'M67 22C70 12 77 7 86 8'].map((d, i) => `<path d="${d}" class="${b[2] > i ? 'l' : 'fl'}"/>`).join('')}<path ${e(5, 0)} d="M41 41C39 27 48 19 60 19C72 19 81 27 79 41C74 47 46 47 41 41Z"/><path ${e(6, 0)} d="M60 43C78 43 88 56 88 75C88 98 76 112 60 112C44 112 32 98 32 75C32 56 42 43 60 43Z"/><path ${e(4, 0)} d="M57 50C43 52 37 62 37 76C37 92 45 103 57 106Z"/><path ${e(4, 1)} d="M63 50C77 52 83 62 83 76C83 92 75 103 63 106Z"/>${[51, 69].map((x, i) => `<circle cx="${x}" cy="31" r="5" class="${b[1] > i ? 'b' : 'f'}"/>`).join('')}</svg>`;
+}
 export const ICONA = {
+  craps: S(D(21, 25, 31, 6, -11) + D(43, 40, 31, 5, 13, 'a')),
+  lcr: S('<rect class="c" x="7" y="7" width="50" height="50" rx="10"/><path class="b" d="M25 17h9v22h12v8H25z"/>' + F('M2 32l9-8v5h6v6h-6v5z', 'a')),
+  escaravello: S('<g transform="translate(2 1) scale(.5)">' + '<path class="l" style="stroke-width:7" d="M37 56L20 47L9 51M83 56L100 47L111 51M34 74L15 74L7 81M86 74L105 74L113 81M39 91L23 100L18 112M81 91L97 100L102 112M53 22C50 12 43 7 34 8M67 22C70 12 77 7 86 8"/><path class="c" d="M41 41C39 27 48 19 60 19C72 19 81 27 79 41C74 47 46 47 41 41Z"/><path class="c a" d="M57 47C40 50 33 62 33 78C33 97 43 109 57 112ZM63 47C80 50 87 62 87 78C87 97 77 109 63 112Z"/></g>'),
+  dropdead: S(D(22, 22, 29, 2, -10) + D(43, 43, 29, 5, 10, 'a') + '<path class="l" style="stroke-width:4" d="M42 9l13 13M55 9L42 22M9 42l13 13M22 42L9 55"/>'),
+  marciano: S('<g transform="translate(3 1) scale(.58)"><path class="c a" d="M30 54H70L86 100H14Z"/><path class="c" d="M50 8C62 8 70 16 71 26C86 29 96 35 96 42C96 50 76 56 50 56C24 56 4 50 4 42C4 35 14 29 29 26C30 16 38 8 50 8Z"/><path class="b" d="M36 25C37 18 43 14 50 14C57 14 63 18 64 25C55 27 45 27 36 25ZM17 40a4 4 0 1 0 8 0a4 4 0 1 0 -8 0ZM46 44a4 4 0 1 0 8 0a4 4 0 1 0 -8 0ZM75 40a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z"/></g>'),
   wimpout: S('<path class="a" d="' + Array.from({ length: 24 }, (_, i) => { const a = i * Math.PI / 12, R = i % 2 ? 19 : 29; return (i ? 'L' : 'M') + (32 + Math.sin(a) * R).toFixed(1) + ' ' + (32 - Math.cos(a) * R).toFixed(1); }).join('') + 'z"/>' + D(32, 32, 25, 5, 10)),
   dezmil: S(D(24, 27, 33, 5, -12) + D(43, 42, 27, 1, 14, 'a')),
   xenerala: S(F('M32 3l8.2 18.3 19.8 2.2-14.8 13.4 4.2 19.6L32 46.4 14.6 56.5l4.2-19.6L4 23.5l19.8-2.2z') + [[32, 23], [25, 29], [39, 29], [28, 37], [36, 37]].map(([x, y]) => `<circle class="b" cx="${x}" cy="${y}" r="2.7"/>`).join('')),

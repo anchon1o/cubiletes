@@ -789,6 +789,128 @@ const murcia = {
   bot: (s, j) => { if (s.fase !== 'apostas') return ['tirar']; const q = Math.min(s.puntos[j], 1 + Math.floor(Math.random() * 4)), x = [0, 0, 0]; x[Math.random() < .5 ? 0 : 2] = q; if (q < Math.min(6, s.puntos[j]) && Math.random() < .2) x[1] = 1; return ['apostar', x]; }
 };
 
+/* ---------- Craps: pase, non pase e campo ---------- */
+const craps = {
+  id: 'craps', min: 1, max: 8, nd: 2, uni: 'fichas', ops: { roldas: [8, 5, 12] },
+  novo(n, o) { const s = Object.assign(base(n, 2, 20), { roldas: o.roldas, ap: Array.from({ length: n }, () => [0, 0, 0]), punto: 0, tiro: 0, sete: false }); s.pend = [...Array(n).keys()]; s.fase = 'apostas'; di(s, 'm_crap'); return s; },
+  activos: s => s.fase === 'apostas' ? s.pend : [s.quenda],
+  ctl: (s, j) => s.fase === 'apostas' ? [{ t: 'postas', max: Math.min(6, s.puntos[j]) }] : [TIRAR(2)],
+  paga(s, i, m) { s.puntos = s.puntos.map((p, q) => p + s.ap[q][i] * m); s.ap.forEach(a => { a[i] = 0; }); },
+  facer(s, a, x, j) {
+    if (a === 'apostar' && s.pend.includes(j) && Array.isArray(x)) { let r = Math.min(6, s.puntos[j]); s.ap[j] = [0, 1, 2].map(i => { const q = Math.max(0, Math.min(r, x[i] | 0)); r -= q; return q; }); s.pend = s.pend.filter(q => q !== j); if (!s.pend.length) { s.fase = 'tirar'; di(s, 'm_quenda', { j: s.quenda }); } return; }
+    if (a === 'tirar' && s.fase === 'tirar') {
+      s.dados.forEach(d => { d.g = 0; }); tira(s, [0, 1]); s.tiro++; const n = suma(vals(s));
+      if (s.tiro === 1) { // primeira tirada: resólvese o campo, e pode que tamén a liña
+        this.paga(s, 2, n === 2 || n === 12 ? 2 : [3, 4, 9, 10, 11].includes(n) ? 1 : -1);
+        if (n === 7 || n === 11) { this.paga(s, 0, 1); this.paga(s, 1, -1); di(s, 'm_crnat', { n }); return agarda(s, 2700); }
+        if (n === 2 || n === 3 || n === 12) { this.paga(s, 0, -1); this.paga(s, 1, n === 12 ? 0 : 1); di(s, n === 12 ? 'm_crdoce' : 'm_crcraps', { n }); return agarda(s, 2700); }
+        s.punto = n; return di(s, 'm_crpunto', { n });
+      }
+      if (n === s.punto) { this.paga(s, 0, 1); this.paga(s, 1, -1); di(s, 'm_crfeito', { n }); return agarda(s, 2700); }
+      if (n === 7) { this.paga(s, 0, -1); this.paga(s, 1, 1); s.sete = true; di(s, 'm_crsete'); return agarda(s, 2700); }
+      return di(s, 'm_crsegue', { n, m: s.punto });
+    }
+    if (a === 'seguir') {
+      if (fichasFin(s)) return fin(s); const era = s.quenda, segue = !s.sete && s.puntos[era] > 0; s.rolda++; s.tiro = s.punto = 0; s.sete = false; rondaFichas(s); if (segue) s.quenda = era; // os dados só cambian de man co sete
+      s.ap = s.ap.map(() => [0, 0, 0]); s.fase = 'apostas'; di(s, 'm_crap');
+    }
+  },
+  bot: (s, j) => { if (s.fase !== 'apostas') return ['tirar']; const m = Math.min(6, s.puntos[j]), x = [0, 0, 0]; x[Math.random() < .7 ? 0 : 1] = Math.min(m, 1 + Math.floor(Math.random() * 4)); if (suma(x) < m && Math.random() < .3) x[2] = 1; return ['apostar', x]; }
+};
+
+/* ---------- LCR: 1 = L · 2 = C · 3 = R · 4, 5 e 6 = punto ---------- */
+const lcr = {
+  id: 'lcr', caras: 'lcr', min: 3, max: 8, nd: 3, uni: 'fichas', ops: { fichas: [3, 5] },
+  novo: (n, o) => Object.assign(base(n, 3, o.fichas), { pote: 0 }),
+  ctl: s => [TIRAR(Math.min(3, s.puntos[s.quenda]))],
+  facer(s, a) {
+    const j = s.quenda;
+    if (a === 'tirar' && s.fase === 'tirar') {
+      const k = Math.min(3, s.puntos[j]); s.dados = novosDados(k); tira(s, s.dados.map((_, i) => i)); const c = conta(vals(s)), e = (j + 1) % s.n, d = (j + s.n - 1) % s.n;
+      s.puntos[j] -= c[1] + c[2] + c[3]; s.puntos[e] += c[1]; s.puntos[d] += c[3]; s.pote += c[2];
+      const viv = s.puntos.map((p, q) => q).filter(q => s.puntos[q]); if (viv.length === 1) { di(s, 'm_lcfin', { j: viv[0], n: s.pote }); return agarda(s, 2600); }
+      di(s, c[1] + c[2] + c[3] ? 'm_lcpasa' : 'm_lcnada', { j, a: c[1], b: c[2], c: c[3] }); return agarda(s, 2100);
+    }
+    if (a === 'seguir') {
+      const viv = s.puntos.map((p, q) => q).filter(q => s.puntos[q]); if (viv.length === 1) { s.puntos[viv[0]] += s.pote; s.pote = 0; return fin(s); }
+      do { s.quenda = (s.quenda + 1) % s.n; if (!s.quenda) s.rolda++; } while (!s.puntos[s.quenda]); s.fase = 'tirar'; di(s, 'm_quenda', { j: s.quenda });
+    }
+  },
+  bot: () => ['tirar']
+};
+
+/* ---------- Escaravello (Beetle): 6 corpo · 5 cabeza · 4 ás · 3 patas · 2 antenas · 1 ollos ---------- */
+export const PEZAS = [0, 2, 2, 6, 2, 1, 1];
+const escaravello = {
+  id: 'escaravello', min: 1, max: 8, nd: 1, uni: 'pts', ops: { rep: [0, 1] },
+  novo: (n, o) => Object.assign(base(n, 1), { rep: !!o.rep, bi: Array.from({ length: n }, () => [0, 0, 0, 0, 0, 0, 0]) }),
+  vale(b, v) { return b[v] < PEZAS[v] && (v === 6 || b[6] > 0 && (v > 2 || b[5] > 0)); },
+  ctl: () => [TIRAR(1)],
+  facer(s, a) {
+    const j = s.quenda, b = s.bi[j];
+    if (a === 'tirar' && s.fase === 'tirar') {
+      s.dados[0].g = 0; tira(s, [0]); const v = s.dados[0].v, ok = this.vale(b, v); s.colleu = ok;
+      if (ok) { b[v]++; s.puntos[j]++; di(s, 'm_esc' + v, { j }); if (s.puntos[j] === 14) { di(s, 'm_escfin', { j }); s.todo = true; return agarda(s, 2400); } if (s.rep) return; return agarda(s, 1300); }
+      di(s, !b[6] ? 'm_escsencorpo' : v < 3 && !b[5] ? 'm_escsencabeza' : 'm_escxa', { j }); return agarda(s, 1300);
+    }
+    if (a === 'seguir') { if (s.todo) return fin(s); s.quenda = seguinte(s); if (!s.quenda) s.rolda++; s.fase = 'tirar'; di(s, 'm_quenda', { j: s.quenda }); }
+  },
+  bot: () => ['tirar']
+};
+
+/* ---------- Drop Dead: os 2 e os 5 morren ---------- */
+const dropdead = {
+  id: 'dropdead', min: 1, max: 8, nd: 5, uni: 'pts', ops: { roldas: [1, 3, 5] },
+  novo: (n, o) => Object.assign(base(n, 5), { roldas: o.roldas, acum: 0 }),
+  ctl: s => [{ t: 'info', k: 'i_acum', p: { n: s.acum } }, TIRAR(libres(s).length, 'tirar_n')],
+  facer(s, a) {
+    const j = s.quenda;
+    if (a === 'tirar' && s.fase === 'tirar') {
+      const ix = libres(s); tira(s, ix); const mo = ix.filter(i => s.dados[i].v === 2 || s.dados[i].v === 5); mo.forEach(i => { s.dados[i].g = 1; });
+      if (!mo.length) { const n = suma(ix.map(i => s.dados[i].v)); s.acum += n; s.puntos[j] += n; return di(s, 'm_ddsuma', { n }); }
+      if (!libres(s).length) { s.mal = 1; di(s, 'm_ddfin', { j, n: s.acum }); return agarda(s, 2300); }
+      return di(s, 'm_ddmorre', { n: mo.length });
+    }
+    if (a === 'seguir') pasa(s, false, () => { s.acum = 0; s.dados.forEach(d => { d.g = 0; }); });
+  },
+  bot: () => ['tirar']
+};
+
+/* ---------- Martian Dice: 1 tanque · 2 e 3 raio · 4 persoa · 5 vaca · 6 galiña ---------- */
+const mSim = v => v === 3 ? 2 : v;
+const marciano = {
+  id: 'marciano', caras: 'alien', min: 1, max: 8, nd: 13, uni: 'pts', ops: { meta: [25, 15] },
+  novo: (n, o) => Object.assign(base(n, 13), { meta: o.meta }),
+  conta(s, tamen = true) { const c = [0, 0, 0, 0, 0, 0, 0]; s.dados.forEach(d => { if (d.g === 1 || tamen && d.g === 2) c[mSim(d.v)]++; }); return c; },
+  vale(s) { const c = this.conta(s), n = c[4] + c[5] + c[6]; return c[2] < c[1] ? 0 : n + (c[4] && c[5] && c[6] ? 3 : 0); },
+  podes(s) { const c = this.conta(s, false); return s.dados.map((d, i) => d.g !== 1 && d.v !== 1 && (mSim(d.v) === 2 || !c[d.v]) ? i : -1).filter(i => i >= 0); },
+  grupos(s) { const c = this.conta(s, false); return { t: 'grupos', m: 1, l: [1, 2, 4, 5, 6].map(v => { const f = s.dados.filter(d => d.g !== 1 && mSim(d.v) === v); return { v, n: f.length, u: c[v], x: v === 2 && f.length ? 0 : c[v], s: f.some(d => d.g === 2) }; }) }; },
+  ctl(s) {
+    if (s.fase === 'tirar') return [TIRAR(13)]; const c = this.conta(s), p = this.vale(s), e = vals(s, 2).length, l = libres(s).length;
+    return [{ t: 'dados', toc: this.podes(s) }, this.grupos(s), !e ? { t: 'info', k: 'i_mescolle' } : c[2] < c[1] ? { t: 'info', k: 'i_mfaltan', p: { n: c[1] - c[2] } } : { t: 'info', k: 'i_acum', p: { n: p } },
+      Object.assign(TIRAR(l, 'tirar_n'), { off: !e || !l }), BTN('plantar', 'plantar_n', { n: p }, { off: !e || !p && l > 0 })];
+  },
+  remata(s) { const j = s.quenda, p = this.vale(s); s.puntos[j] += p; if (!p) s.mal = 1; di(s, p ? 'm_suma' : 'm_mnada', { j, n: p }); if (s.puntos[j] >= s.meta && !s.toca) s.toca = true; agarda(s, 2500); },
+  facer(s, a, x) {
+    if (a === 'tocar' || a === 'escoller') { const i = Array.isArray(x) ? x[0] : x; if (s.fase !== 'escoller' || !this.podes(s).includes(i)) return; const v = mSim(s.dados[i].v), xa = s.dados[i].g === 2; s.dados.forEach(d => { if (d.g !== 1) d.g = mSim(d.v) === v && !xa ? 2 : 0; }); return; }
+    if (a === 'tirar' && (s.fase === 'tirar' || s.fase === 'escoller' && vals(s, 2).length && libres(s).length)) {
+      s.dados.forEach(d => { if (d.g === 2) d.g = 1; if (s.fase === 'tirar') d.g = 0; }); const ix = libres(s); tira(s, ix); s.fase = 'escoller'; ix.forEach(i => { if (s.dados[i].v === 1) s.dados[i].g = 1; }); // os tanques quedan sempre
+      if (!this.podes(s).length) return this.remata(s); return di(s, 'm_mescolle');
+    }
+    if (a === 'plantar' && s.fase === 'escoller' && vals(s, 2).length) return this.remata(s);
+    if (a === 'seguir') { s.quenda = seguinte(s); if (!s.quenda) { if (s.toca) return fin(s); s.rolda++; } s.dados.forEach(d => { d.g = 0; }); s.fase = 'tirar'; di(s, 'm_quenda', { j: s.quenda }); }
+  },
+  bot(s) {
+    if (s.fase === 'tirar') return ['tirar']; const l = libres(s).length, c = this.conta(s);
+    if (!vals(s, 2).length) {
+      let m = -1, mv = -1e9; const falta = c[1] - c[2];
+      this.podes(s).forEach(i => { const v = mSim(s.dados[i].v), n = s.dados.filter(d => d.g !== 1 && mSim(d.v) === v).length, q = v === 2 ? (falta > 0 ? 3 + Math.min(n, falta + 1) * 1.5 : n * .3) : n + (l > 6 ? 1 : 0); if (q > mv) { mv = q; m = i; } }); return ['escoller', [m]];
+    }
+    const p = this.vale(s); if (!l) return ['plantar']; if (!p) return ['tirar']; const tipos = [4, 5, 6].filter(v => c[v]).length;
+    return tipos === 3 || l <= 2 || p >= 7 || p >= 4 && l <= 4 && c[2] === c[1] ? ['plantar'] : ['tirar'];
+  }
+};
+
 /* ---------- Guirguiesca (Alfonso X, 1283) ---------- */
 const eAzar = t => t <= 3 || t >= 11;
 const guirg = {
@@ -815,7 +937,7 @@ const guirg = {
   bot(s) { if (s.fase === 'envite') return [Math.random() < (Math.abs(7 - s.pr) < 2 ? .6 : .2) ? 'envidar' : 'pasar']; if (s.fase === 'resposta') return [Math.random() < .75 ? 'aceptar' : 'retirarse']; return ['tirar']; }
 };
 
-export const XOGOS = [dezmil, wimpout, xenerala, iate, poker, dudo, mia, choque, cumes, churrasco, percebes, furanchos, filas, murcia, guirg, caixa, barco, medianoite, tresfora, x421, porco, chin, chohan, bau, bobing];
+export const XOGOS = [dezmil, wimpout, xenerala, iate, poker, dudo, mia, choque, cumes, churrasco, percebes, marciano, furanchos, filas, craps, murcia, guirg, caixa, barco, medianoite, tresfora, x421, porco, dropdead, escaravello, lcr, chin, chohan, bau, bobing];
 XOGOS.forEach(x => { if (!x.activos) x.activos = s => [s.quenda]; });
 export const xogo = id => XOGOS.find(x => x.id === id);
 export const activos = (g, s) => s.fin || s.fase === 'agarda' ? [] : g.activos(s);

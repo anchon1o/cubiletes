@@ -68,6 +68,7 @@ const PTS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]],
 const COR = ['#d42f38', '#e0a912', '#2f9150', '#2a74bd'], MAR = ['#2f8f5b', '#e0a52a', '#c9362c'];
 function forma(g, X, Y, r, i) { g.beginPath(); if (i === 1) { g.moveTo(X, Y - r * 1.25); g.lineTo(X + r * 1.25, Y + r); g.lineTo(X - r * 1.25, Y + r); g.closePath(); } else if (i === 2) g.rect(X - r, Y - r, r * 2, r * 2); else if (i === 3) { g.moveTo(X, Y - r * 1.4); g.lineTo(X + r * 1.4, Y); g.lineTo(X, Y + r * 1.4); g.lineTo(X - r * 1.4, Y); g.closePath(); } else g.arc(X, Y, r, 0, 7); g.fill(); }
 function pintaCara(g, w, v, tipo, P0, id, relevo) {
+  if (tipo === 'alien' && !P0.mask && !relevo) P0 = { ...P0, dado: id === 'pixel' ? '#000000' : '#14171c', punto: '#ffffff', as: id === 'pixel' ? '#ffffff' : '#ff4b3e', raio: id === 'pixel' || id === 'noir' ? '#ffffff' : '#a5e85c' };
   if (tipo === 'sol' || tipo === 'wsol') { if (!P0.mask && !relevo) P0 = { ...P0, dado: id === 'casino' ? '#f5ecd6' : id === 'deco' ? '#d9b25f' : id === 'vineta' ? '#11161c' : P0.punto, punto: id === 'casino' ? '#a50e1a' : id === 'deco' ? '#0c0d10' : P0.dado, as: id === 'casino' ? '#a50e1a' : id === 'deco' ? '#0c0d10' : P0.dado }; if (v === 3) { // sol comodín
     g.fillStyle = relevo ? '#fff' : P0.dado; g.fillRect(0, 0, w, w); g.fillStyle = relevo ? '#000' : id === 'pixel' ? P0.punto : id === 'casino' ? '#c4101f' : id === 'deco' ? '#0c0d10' : '#ffb52e'; g.beginPath();
     for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, R = w * (i % 2 ? .25 : i % 4 ? .34 : .43); g.lineTo(w / 2 + Math.sin(a) * R, w / 2 - Math.cos(a) * R); } g.fill(); g.fillStyle = relevo ? '#666' : P0.dado; g.beginPath(); g.arc(w / 2, w / 2, w * .175, 0, 7); g.arc(w / 2, w / 2, w * .13, 0, 7, true); g.fill(); return; } tipo = tipo === 'sol' ? 'num' : 'wimp'; }
@@ -80,6 +81,13 @@ function pintaCara(g, w, v, tipo, P0, id, relevo) {
   }
   const fondo = relevo ? '#fff' : tipo === 'poker' && ['casino', 'deco'].includes(id) ? '#f5ecd6' : P.dado, tinta = relevo ? '#000' : P.punto; g.fillStyle = fondo; g.fillRect(0, 0, w, w);
   if (!relevo && id === 'taberna') { const r = sem(v * 97); for (let i = 0; i < 130; i++) { g.strokeStyle = `rgba(120,78,34,${r() * .13})`; g.lineWidth = 1 + r() * 2; const x = r() * w, y = r() * w; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - .5) * 20, y + 20 + r() * 40); g.stroke(); } const q = g.createRadialGradient(w / 2, w / 2, w * .3, w / 2, w / 2, w * .72); q.addColorStop(0, 'rgba(110,62,20,0)'); q.addColorStop(1, 'rgba(110,62,20,.5)'); g.fillStyle = q; g.fillRect(0, 0, w, w); }
+  if (tipo === 'lcr') { // L, C, R e tres caras cun punto
+    g.fillStyle = tinta; if (v > 3) { g.beginPath(); g.arc(w / 2, w / 2, w * .13, 0, 7); g.fill(); return; }
+    if (!relevo) g.fillStyle = P.as; g.font = `900 ${w * .78}px ${id === 'pixel' ? '"Jersey 10"' : id === 'noir' ? '"Big Shoulders Display"' : '"Abril Fatface"'}, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const q = 'LCR'[v - 1], m = g.measureText(q); g.fillText(q, w / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, w / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); return;
+  }
+  if (tipo === 'alien') { // dado negro coas figuras claras
+    const S = SIMB.mart[v === 3 ? 2 : v]; g.save(); g.translate(w * .13, w * .13); g.scale(w * .0074, w * .0074); g.fillStyle = relevo ? '#000' : v === 1 ? P.as : v < 4 ? P.raio : tinta; g.fill(new Path2D(S.d)); g.fillStyle = relevo ? '#666' : P.dado; g.fill(new Path2D(S.o)); g.restore(); return;
+  }
   if (tipo === 'wimp') { // dado de Wimpout: 10 e 5 en número; lúas, triángulos, raios e estrelas en grupos de 2, 3, 4 e 6
     g.fillStyle = tinta;
     if (v === 1 || v === 5) {
@@ -210,7 +218,7 @@ export class Mesa3D {
   caras(tipo) { // seis materiais, un por valor
     return this.fc[tipo] = this.fc[tipo] || [0, 1, 2, 3, 4, 5, 6].map(v => {
       if (!v) return null; const P = this.P, tx = (rel) => { const t = new THREE.CanvasTexture(lenzo((g, w) => pintaCara(g, w, v, tipo, P, this.id, rel), 256)); t.anisotropy = 4; if (!rel) t.colorSpace = THREE.SRGBColorSpace; return t; };
-      const m = this.material('#fff', { map: tx(false), bump: P.toon ? null : tx(true), brillo: /^(cor|mar|pok|sol|w)/.test(tipo) ? undefined : P.brillo }); if (P.metalPunto && !/^(poker|sol|w)/.test(tipo)) { const c = lenzo((g, w) => { pintaCara(g, w, v, tipo, { mask: 1, dado: '#000', punto: /^(cor|mar)/.test(tipo) ? '#000' : '#fff', as: '#fff' }, this.id === 'deco' ? 'deco' : '', false); }, 256); m.metalnessMap = new THREE.CanvasTexture(c); m.metalness = .55; m.envMapIntensity = P.env; } if (P.env) m.envMapIntensity = P.env; return m;
+      const m = this.material('#fff', { map: tx(false), bump: P.toon ? null : tx(true), brillo: /^(cor|mar|pok|sol|w|al|lcr)/.test(tipo) ? undefined : P.brillo }); if (P.metalPunto && !/^(poker|sol|w|al|lcr)/.test(tipo)) { const c = lenzo((g, w) => { pintaCara(g, w, v, tipo, { mask: 1, dado: '#000', punto: /^(cor|mar)/.test(tipo) ? '#000' : '#fff', as: '#fff' }, this.id === 'deco' ? 'deco' : '', false); }, 256); m.metalnessMap = new THREE.CanvasTexture(c); m.metalness = .55; m.envMapIntensity = P.env; } if (P.env) m.envMapIntensity = P.env; return m;
     });
   }
   novoDado(tipo) { const g = new THREE.Group(), m = new THREE.Mesh(this.geo); m.castShadow = m.receiveShadow = true; const f = new THREE.Mesh(this.geoFio); g.add(m, f); const d = { g, m, f, tipo, et: XIROS[0], v: 1, p: V(0, MEDIO, 0), q: new THREE.Quaternion(), rp: V(0, MEDIO, 0), rq: new THREE.Quaternion(), esc: 1, escO: 1, on: false }; this.viste(d); return d; }
@@ -239,7 +247,7 @@ export class Mesa3D {
     ds.forEach((x, i) => {
       const d = this.dados[i]; if (d.voa) return; if (!x.v) { d.escO = 0; return; } d.escO = 1;
       if (d.v !== x.v || !d.vista) { this.pon(d, x.v, d.rq); d.vista = 1; if (!d.sitio) { d.sitio = 1; d.auto = true; d.novo = 1; } }
-      if (d.auto && (x.g !== 1 || d.novo)) { { const n = ds.length, pf = n > 6 ? 4 : n, fl = Math.floor(i / pf), nf = Math.min(pf, n - fl * pf); d.rp.set((i % pf - (nf - 1) / 2) * 1.3 * (n > 5 ? .92 : 1), MEDIO, n > 6 ? -1.3 + fl * 1.5 : -.4); d.rq.copy(endereita(d.rq)); if (d.novo) { d.novo = 0; d.p.copy(d.rp); d.q.copy(d.rq); } } }
+      if (d.auto && (x.g !== 1 || d.novo)) { { const n = ds.length, pf = n > 8 ? 5 : n > 6 ? 4 : n, fl = Math.floor(i / pf), nf = Math.min(pf, n - fl * pf); d.rp.set((i % pf - (nf - 1) / 2) * 1.3 * (n > 5 ? .92 : 1), MEDIO, n > 8 ? -2.2 + fl * 1.4 : n > 6 ? -1.3 + fl * 1.5 : -.4); d.rq.copy(endereita(d.rq)); if (d.novo) { d.novo = 0; d.p.copy(d.rp); d.q.copy(d.rq); } } }
       const on = x.g === 2; if (on !== d.on) { d.on = on; this.fio(d); }
       if (x.g === 1) { if (!d.orde) d.orde = this.cont = (this.cont || 0) + 1; const k = gard.indexOf(i); const eb = Math.min(1, 6.1 / gard.length); d.escO = eb; d.op = V((k - (gard.length - 1) / 2) * 1.21 * eb, MEDIO * eb, BANDEXA); d.oq = endereita(d.rq); }
       else { d.orde = 0; d.op = d.rp.clone(); if (on) d.op.y += .32; d.oq = on ? endereita(d.rq) : d.rq; }
