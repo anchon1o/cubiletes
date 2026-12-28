@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from '../lib/RoundedBoxGeometry.js';
 import * as C from '../lib/cannon-es.js';
-import { SIMB, PK } from './simbolos.js';
+import { SIMB, PK, CTH } from './simbolos.js';
+import { poli, lados, cume, recta, corpo } from './poli.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const LADO = 1.12, MEDIO = LADO / 2, ARENA = { x: 3.2, z0: -3.1, z1: 2.15 }, BANDEXA = 3.45, CADRO = { x: 3.75, z0: -4.8, z1: 4.25 };
@@ -65,8 +66,19 @@ export const PELES = {
 
 /* ---------- caras ---------- */
 const PTS = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
-const COR = ['#d42f38', '#e0a912', '#2f9150', '#2a74bd'], MAR = ['#2f8f5b', '#e0a52a', '#c9362c'];
+const COR = ['#d42f38', '#e0a912', '#2f9150', '#2a74bd', '#e8701e', '#7d4bb0'], CI = [0, 1, 2, 3, 0, 2], MAR = ['#2f8f5b', '#e0a52a', '#c9362c'];
 function forma(g, X, Y, r, i) { g.beginPath(); if (i === 1) { g.moveTo(X, Y - r * 1.25); g.lineTo(X + r * 1.25, Y + r); g.lineTo(X - r * 1.25, Y + r); g.closePath(); } else if (i === 2) g.rect(X - r, Y - r, r * 2, r * 2); else if (i === 3) { g.moveTo(X, Y - r * 1.4); g.lineTo(X + r * 1.4, Y); g.lineTo(X, Y + r * 1.4); g.lineTo(X - r * 1.4, Y); g.closePath(); } else g.arc(X, Y, r, 0, 7); g.fill(); }
+// cara dun dado que non é cubo: polígono con número (ou símbolo) no centro; nos de 4, un número en cada vértice
+function pintaPoli(g, w, c, tipo, et, P0, id) {
+  const n = lados(tipo), b = /b$/.test(tipo), P = b ? { dado: id === 'casino' ? '#f5ecd6' : id === 'deco' ? '#d9b25f' : id === 'vineta' ? '#11161c' : id === 'taberna' ? '#4a2514' : P0.punto, punto: id === 'casino' ? '#a50e1a' : id === 'deco' ? '#0c0d10' : id === 'taberna' ? '#f0dcb4' : P0.dado } : tipo === 'cth' ? { dado: id === 'pixel' || id === 'noir' ? '#000000' : '#12352b', punto: id === 'pixel' || id === 'noir' ? '#ffffff' : '#c6f05a' } : P0;
+  g.fillStyle = P.dado; g.fillRect(0, 0, w, w); const pt = c.uv.map(([x, y]) => [x * w, (1 - y) * w]); g.beginPath(); pt.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); g.strokeStyle = P.punto; g.globalAlpha = id === 'noir' || id === 'pixel' || id === 'vineta' ? 1 : .4; g.lineWidth = w * .035; g.stroke(); g.globalAlpha = 1; g.fillStyle = g.strokeStyle = P.punto;
+  const fam = id === 'pixel' ? '"Jersey 10"' : id === 'noir' ? '"Big Shoulders Display"' : '"Abril Fatface"', num = (q, x, y, t) => { if (id === 'pixel') t *= 1.3; g.font = `900 ${w * t}px ${fam}, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const m = g.measureText(q), h = m.actualBoundingBoxAscent; g.fillText(q, x, y + h / 2); if (n > 8 && (q === 6 || q === 9)) g.fillRect(x - w * t * .24, y + h / 2 + w * .025, w * t * .48, w * .028); };
+  if (tipo === 'cth') { const k = simbCth(et); g.save(); g.translate(w * .235, w * .235); g.scale(w * .0053, w * .0053); pintaCth(g, k, P); g.restore(); return; }
+  if (n === 4) { c.ix.forEach((q, i) => { const [x, y] = pt[i], a = Math.atan2(y - w / 2, x - w / 2); g.save(); g.translate(w / 2 + (x - w / 2) * .5, w / 2 + (y - w / 2) * .5); g.rotate(a + Math.PI / 2); num(et[q], 0, 0, .3); g.restore(); }); return; }
+  num(et, w / 2, w / 2, { 6: .56, 8: .4, 10: .4, 12: .56, 20: .34 }[n]);
+}
+export const simbCth = v => v <= 5 ? 1 : v <= 9 ? 2 : v - 7; // 5 signos · 4 tentáculos · símbolo arcano · Cthulhu · ollo
+function pintaCth(g, k, P) { const S = CTH[k]; g.lineCap = g.lineJoin = 'round'; if (S.f) { g.fillStyle = P.punto; g.fill(new Path2D(S.f)); } if (S.s) { g.strokeStyle = P.punto; g.lineWidth = S.l; g.stroke(new Path2D(S.s)); } if (S.o) { g.fillStyle = P.dado; g.fill(new Path2D(S.o)); } }
 function pintaCara(g, w, v, tipo, P0, id, relevo) {
   if (tipo === 'alien' && !P0.mask && !relevo) P0 = { ...P0, dado: id === 'pixel' ? '#000000' : '#14171c', punto: '#ffffff', as: id === 'pixel' ? '#ffffff' : '#ff4b3e', raio: id === 'pixel' || id === 'noir' ? '#ffffff' : '#a5e85c' };
   if (tipo === 'sol' || tipo === 'wsol') { if (!P0.mask && !relevo) P0 = { ...P0, dado: id === 'casino' ? '#f5ecd6' : id === 'deco' ? '#d9b25f' : id === 'vineta' ? '#11161c' : P0.punto, punto: id === 'casino' ? '#a50e1a' : id === 'deco' ? '#0c0d10' : P0.dado, as: id === 'casino' ? '#a50e1a' : id === 'deco' ? '#0c0d10' : P0.dado }; if (v === 3) { // sol comodín
@@ -75,12 +87,18 @@ function pintaCara(g, w, v, tipo, P0, id, relevo) {
   const ci = /^(cor|mar)/.test(tipo) ? +tipo[3] : -1, mono = id === 'pixel', P = ci < 0 || P0.mask ? P0 : { ...P0, dado: mono ? (tipo[0] === 'm' ? ['#ffffff', '#ffffff', '#5c5c5c'][ci] : '#ffffff') : tipo[0] === 'c' ? COR[ci] : MAR[ci], punto: mono ? (tipo === 'mar2' ? '#ffffff' : '#000000') : '#ffffff', as: '#ffffff' };
   if (ci >= 0) {
     g.fillStyle = relevo ? '#fff' : P.dado; g.fillRect(0, 0, w, w); g.fillStyle = relevo ? '#000' : P.punto;
-    if (tipo[0] === 'c') { for (const [x, y] of PTS[v]) forma(g, w / 2 + x * w * .235, w / 2 + y * w * .235, w * (v === 1 ? .125 : .088), ci); return; }
+    if (tipo[0] === 'c') { for (const [x, y] of PTS[v]) forma(g, w / 2 + x * w * .235, w / 2 + y * w * .235, w * (v === 1 ? .125 : .088), CI[ci]); return; }
     if (!relevo) { g.strokeStyle = P.punto; g.lineWidth = w * .022; for (let k = 0; k <= ci; k++) { const m = w * (.075 + k * .05); if (ci) g.strokeRect(m, m, w - 2 * m, w - 2 * m); } }
     const S = SIMB.mar[v <= [3, 2, 1][ci] ? 0 : v <= [5, 4, 3][ci] ? 1 : 2]; g.save(); g.translate(w * .22, w * .22); g.scale(w * .0056, w * .0056); g.fill(new Path2D(S.d)); if (!relevo) { g.fillStyle = P.dado; g.fill(new Path2D(S.o)); } g.restore(); return;
   }
   const fondo = relevo ? '#fff' : tipo === 'poker' && ['casino', 'deco'].includes(id) ? '#f5ecd6' : P.dado, tinta = relevo ? '#000' : P.punto; g.fillStyle = fondo; g.fillRect(0, 0, w, w);
   if (!relevo && id === 'taberna') { const r = sem(v * 97); for (let i = 0; i < 130; i++) { g.strokeStyle = `rgba(120,78,34,${r() * .13})`; g.lineWidth = 1 + r() * 2; const x = r() * w, y = r() * w; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - .5) * 20, y + 20 + r() * 40); g.stroke(); } const q = g.createRadialGradient(w / 2, w / 2, w * .3, w / 2, w / 2, w * .72); q.addColorStop(0, 'rgba(110,62,20,0)'); q.addColorStop(1, 'rgba(110,62,20,.5)'); g.fillStyle = q; g.fillRect(0, 0, w, w); }
+  if (tipo === 'peri') { // perinola: pon 1, pon 2, toma 1, toma 2, toma todo, todos poñen
+    g.fillStyle = tinta; const tx = (q, y, t) => { g.font = `900 ${w * t}px ${id === 'pixel' ? '"Jersey 10"' : id === 'noir' ? '"Big Shoulders Display"' : '"Abril Fatface"'}, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const m = g.measureText(q); g.fillText(q, w / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, w * y + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); };
+    if (v < 5) { if (!relevo && v > 2) g.fillStyle = P.as; tx(['', '−1', '−2', '+1', '+2'][v], .5, .6); return; }
+    if (v === 5) { if (!relevo) g.fillStyle = P.as; [[.5, .3], [.5, .44], [.5, .58], [.5, .72]].forEach(([x, y]) => { g.beginPath(); g.ellipse(w * x, w * y, w * .27, w * .085, 0, 0, 7); g.fill(); if (!relevo) { g.strokeStyle = P.dado; g.lineWidth = w * .025; g.stroke(); } }); return; }
+    [.24, .5, .76].forEach(x => { g.beginPath(); g.arc(w * x, w * .25, w * .075, 0, 7); g.fill(); g.beginPath(); g.moveTo(w * (x - .11), w * .48); g.quadraticCurveTo(w * x, w * .22, w * (x + .11), w * .48); g.fill(); }); tx('−1', .7, .36); return;
+  }
   if (tipo === 'lcr') { // L, C, R e tres caras cun punto
     g.fillStyle = tinta; if (v > 3) { g.beginPath(); g.arc(w / 2, w / 2, w * .13, 0, 7); g.fill(); return; }
     if (!relevo) g.fillStyle = P.as; g.font = `900 ${w * .78}px ${id === 'pixel' ? '"Jersey 10"' : id === 'noir' ? '"Big Shoulders Display"' : '"Abril Fatface"'}, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const q = 'LCR'[v - 1], m = g.measureText(q); g.fillText(q, w / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, w / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); return;
@@ -142,7 +160,9 @@ function endereita(q) { // deixa a mesma cara arriba pero recta cara á cámara
 }
 
 /* ---------- física: simúlase enteira antes de amosala ---------- */
-export function simula(n, forza, xa = []) {
+const erguido = (p, f) => { const q = new THREE.Quaternion(f[3], f[4], f[5], f[6]); return p ? cume(p, q).m : caraArriba(q).m; };
+export function simula(n, forza, xa = [], tipos = []) {
+  const PS = tipos.map(poli), alt = i => xa.length ? MEDIO : PS[i] ? PS[i].r : MEDIO;
   for (let intento = 0; ; intento++) {
     const w = new C.World({ gravity: new C.Vec3(0, -34, 0) }); w.allowSleep = false; w.solver.iterations = 12;
     const mD = new C.Material(), mM = new C.Material(); w.addContactMaterial(new C.ContactMaterial(mD, mM, { friction: .22, restitution: .38 })); const mP = new C.Material(); w.addContactMaterial(new C.ContactMaterial(mD, mD, { friction: 0, restitution: .45 })); w.addContactMaterial(new C.ContactMaterial(mD, mP, { friction: 0, restitution: .5 }));
@@ -150,7 +170,7 @@ export function simula(n, forza, xa = []) {
     plano(0, 0, 0, [1, 0, 0], -Math.PI / 2, mM); plano(-ARENA.x - .45, 0, 0, [0, 1, 0], Math.PI / 2); plano(ARENA.x + .45, 0, 0, [0, 1, 0], -Math.PI / 2); plano(0, 0, ARENA.z0 - .4, [0, 1, 0], 0); plano(0, 0, ARENA.z1 + .62, [0, 1, 0], Math.PI);
     const bs = [], golpes = []; let t = 0; const R = Math.random, f = .75 + forza * .5;
     for (let i = 0; i < n; i++) {
-      const b = new C.Body({ mass: 1, material: mD, shape: new C.Box(new C.Vec3(MEDIO, MEDIO, MEDIO)), linearDamping: .12, angularDamping: .16 });
+      const b = new C.Body({ mass: 1, material: mD, linearDamping: PS[i] ? .2 : .12, angularDamping: PS[i] ? .32 : .16 }); PS[i] ? corpo(b, PS[i]) : b.addShape(new C.Box(new C.Vec3(MEDIO, MEDIO, MEDIO)));
       b.position.set((i % 3 - Math.min(n - 1, 2) / 2) * 1.25 + (R() - .5) * .1, 2.7 + Math.floor(i / 3) * 1.35, 1.2 + R() * .4); b.quaternion.setFromEuler(R() * 6, R() * 6, R() * 6);
       b.velocity.set((R() - .5) * 7 * f, -2 + R() * 2, (-9 - R() * 6) * f); b.angularVelocity.set(-(8 + R() * 14) * f, (R() - .5) * 12, (R() - .5) * 18 * f);
       b.addEventListener('collide', e => { const v = Math.abs(e.contact.getImpactVelocityAlongNormal()); if (v > 1.4) golpes.push([t, Math.min(1, v / 14), e.body.mass > 0]); }); w.addBody(b); bs.push(b);
@@ -160,11 +180,11 @@ export function simula(n, forza, xa = []) {
     for (; s < 420; s++) {
       w.step(1 / 100); t = (s + 1) / 100; fr.push(bs.map(b => [b.position.x, b.position.y, b.position.z, b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w]));
       if (bs.every(b => b.velocity.lengthSquared() < .012 && b.angularVelocity.lengthSquared() < .02)) { if (++quedo > 8) {
-          const altos = bs.filter(b => b.position.y > MEDIO + .06); if (!altos.length || s > 330) { ok = true; break; }
+          const altos = bs.filter((b, i) => b.position.y > alt(i) + .06); if (!altos.length || s > 330) { ok = true; break; }
           altos.forEach(b => { const c = bs.reduce((m, o) => o !== b && Math.hypot(o.position.x - b.position.x, o.position.z - b.position.z) < Math.hypot(m.position.x - b.position.x, m.position.z - b.position.z) ? o : m, bs.find(o => o !== b) || b); let dx = b.position.x - c.position.x, dz = b.position.z - c.position.z + .3; const l = Math.hypot(dx, dz) || 1; b.velocity.set(dx / l * 3.2, 2.2, dz / l * 3.2); b.angularVelocity.set(dz * 5, 0, -dx * 5); }); quedo = 0; // un dado montado noutro: esvara e cae
         } } else quedo = 0;
     }
-    const pl = fr[fr.length - 1], plano2 = pl.every(p => p[1] < MEDIO + .06 && caraArriba(new THREE.Quaternion(p[3], p[4], p[5], p[6])).m > .996 && p[2] < ARENA.z1 + .1 && Math.abs(p[0]) < ARENA.x);
+    const pl = fr[fr.length - 1], plano2 = pl.every((p, i) => p[1] < alt(i) + .06 && erguido(xa.length ? null : PS[i], p) > .996 && p[2] < ARENA.z1 + .1 && Math.abs(p[0]) < ARENA.x);
     if (ok && plano2 || intento > 11) return { fr, golpes, dur: t };
   }
 }
@@ -221,10 +241,15 @@ export class Mesa3D {
       const m = this.material('#fff', { map: tx(false), bump: P.toon ? null : tx(true), brillo: /^(cor|mar|pok|sol|w|al|lcr)/.test(tipo) ? undefined : P.brillo }); if (P.metalPunto && !/^(poker|sol|w|al|lcr)/.test(tipo)) { const c = lenzo((g, w) => { pintaCara(g, w, v, tipo, { mask: 1, dado: '#000', punto: /^(cor|mar)/.test(tipo) ? '#000' : '#fff', as: '#fff' }, this.id === 'deco' ? 'deco' : '', false); }, 256); m.metalnessMap = new THREE.CanvasTexture(c); m.metalness = .55; m.envMapIntensity = P.env; } if (P.env) m.envMapIntensity = P.env; return m;
     });
   }
-  novoDado(tipo) { const g = new THREE.Group(), m = new THREE.Mesh(this.geo); m.castShadow = m.receiveShadow = true; const f = new THREE.Mesh(this.geoFio); g.add(m, f); const d = { g, m, f, tipo, et: XIROS[0], v: 1, p: V(0, MEDIO, 0), q: new THREE.Quaternion(), rp: V(0, MEDIO, 0), rq: new THREE.Quaternion(), esc: 1, escO: 1, on: false }; this.viste(d); return d; }
-  viste(d) { const c = this.caras(d.tipo); d.m.material = d.et.map(v => c[v]); this.fio(d); }
+  carasPoli(d) { // un material por cara; gárdanse por etiqueta
+    const p = d.pl, C = this.fc; return p.caras.map((c, i) => { const e = p.n === 4 ? d.et : d.et[i], k = d.tipo + '|' + (p.n === 4 ? i + ':' + c.ix.map(q => d.et[q]) : p.n === 10 || p.n === 6 ? e : e); if (C[k]) return C[k]; const t = new THREE.CanvasTexture(lenzo((g, w) => pintaPoli(g, w, c, d.tipo, e, this.P, this.id), 192)); t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; const m = C[k] = this.material('#fff', { map: t }); if (this.P.env) m.envMapIntensity = this.P.env; if (this.P.modo === 1) { m.emissive.setScalar(.13); m.emissiveMap = t; } return m; });
+  }
+  novoDado(tipo) { const pl = poli(tipo); if (pl) { const g = new THREE.Group(), m = new THREE.Mesh(pl.geo), f = new THREE.Mesh(pl.geo); m.castShadow = m.receiveShadow = true; g.add(m, f); const L = Array.from({ length: pl.n }, (_, i) => i + 1), d = { g, m, f, tipo, pl, mh: pl.r, et: L, v: 1, p: V(0, pl.r, 0), q: new THREE.Quaternion(), rp: V(0, pl.r, 0), rq: new THREE.Quaternion(), esc: 1, escO: 1, on: false }; this.viste(d); return d; } const g = new THREE.Group(), m = new THREE.Mesh(this.geo); m.castShadow = m.receiveShadow = true; const f = new THREE.Mesh(this.geoFio); g.add(m, f); const d = { g, m, f, tipo, mh: MEDIO, et: XIROS[0], v: 1, p: V(0, MEDIO, 0), q: new THREE.Quaternion(), rp: V(0, MEDIO, 0), rq: new THREE.Quaternion(), esc: 1, escO: 1, on: false }; this.viste(d); return d; }
+  endereita(d) { return d.pl ? recta(d.pl, d.rq) : endereita(d.rq); }
+  viste(d) { if (d.pl) { d.m.material = this.carasPoli(d); return this.fio(d); } const c = this.caras(d.tipo); d.m.material = d.et.map(v => c[v]); this.fio(d); }
   fio(d) { const P = this.P, a = d.on, mt = a ? this.fioM.a : this.fioM.n; d.f.visible = !!mt; if (mt) { d.f.material = mt; d.f.scale.setScalar(1 + 2 * (a ? Math.max(.075, (P.gFio || 0) + .03) : P.gFio)); } }
   pon(d, v, q) { // reetiqueta o dado para que coa orientación q quede v arriba
+    if (d.pl) { const { k } = cume(d.pl, q), L = Array.from({ length: d.pl.n }, (_, i) => i + 1).filter(x => x !== v); for (let i = L.length; i > 1;) { const j = Math.floor(Math.random() * i--); [L[i], L[j]] = [L[j], L[i]]; } L.splice(k, 0, v); d.et = L; d.v = v; return this.viste(d); }
     const { k } = caraArriba(q), op = XIROS.filter(x => x[k] === v); d.et = op[Math.floor(Math.random() * op.length)]; d.v = v; this.viste(d);
   }
   novoCubilete() {
@@ -245,12 +270,12 @@ export class Mesa3D {
     } else if (this.porId || ds.length !== this.dados.length || ds.some((x, i) => tp(x) !== this.dados[i].tipo)) { this.porId = false; this.dados.forEach(d => this.e.remove(d.g)); this.tipo = tipo; this.dados = ds.map(x => { const d = this.novoDado(tp(x)); d.esc = d.escO = 0; this.e.add(d.g); return d; }); }
     const gard = ds.map((d, i) => d.g === 1 && d.v ? i : -1).filter(i => i >= 0); gard.sort((a, b) => (this.dados[a].orde || 1e9) - (this.dados[b].orde || 1e9));
     ds.forEach((x, i) => {
-      const d = this.dados[i]; if (d.voa) return; if (!x.v) { d.escO = 0; return; } d.escO = 1;
+      const d = this.dados[i]; d.fx = !!x.fx; if (d.voa) return; if (!x.v) { d.escO = 0; return; } d.escO = 1;
       if (d.v !== x.v || !d.vista) { this.pon(d, x.v, d.rq); d.vista = 1; if (!d.sitio) { d.sitio = 1; d.auto = true; d.novo = 1; } }
-      if (d.auto && (x.g !== 1 || d.novo)) { { const n = ds.length, pf = n > 8 ? 5 : n > 6 ? 4 : n, fl = Math.floor(i / pf), nf = Math.min(pf, n - fl * pf); d.rp.set((i % pf - (nf - 1) / 2) * 1.3 * (n > 5 ? .92 : 1), MEDIO, n > 8 ? -2.2 + fl * 1.4 : n > 6 ? -1.3 + fl * 1.5 : -.4); d.rq.copy(endereita(d.rq)); if (d.novo) { d.novo = 0; d.p.copy(d.rp); d.q.copy(d.rq); } } }
+      if (x.fx) { d.rp.set(x.fx[0], d.mh, x.fx[1]); d.rq.copy(this.endereita(d)); if (d.novo) { d.novo = 0; d.p.copy(d.rp); d.q.copy(d.rq); } } else if (d.auto && (x.g !== 1 || d.novo)) { { const n = ds.length, pf = n > 8 ? 5 : n > 6 ? 4 : n, fl = Math.floor(i / pf), nf = Math.min(pf, n - fl * pf); d.rp.set((i % pf - (nf - 1) / 2) * 1.3 * (n > 5 ? .92 : 1), d.mh, n > 8 ? -2.2 + fl * 1.4 : n > 6 ? -1.3 + fl * 1.5 : -.4); d.rq.copy(this.endereita(d)); if (d.novo) { d.novo = 0; d.p.copy(d.rp); d.q.copy(d.rq); } } }
       const on = x.g === 2; if (on !== d.on) { d.on = on; this.fio(d); }
-      if (x.g === 1) { if (!d.orde) d.orde = this.cont = (this.cont || 0) + 1; const k = gard.indexOf(i); const eb = Math.min(1, 6.1 / gard.length); d.escO = eb; d.op = V((k - (gard.length - 1) / 2) * 1.21 * eb, MEDIO * eb, BANDEXA); d.oq = endereita(d.rq); }
-      else { d.orde = 0; d.op = d.rp.clone(); if (on) d.op.y += .32; d.oq = on ? endereita(d.rq) : d.rq; }
+      if (x.g === 1) { if (!d.orde) d.orde = this.cont = (this.cont || 0) + 1; const k = gard.indexOf(i); const eb = Math.min(1, 6.1 / gard.length); d.escO = eb; d.op = V((k - (gard.length - 1) / 2) * 1.21 * eb, d.mh * eb, BANDEXA); d.oq = this.endereita(d); }
+      else { d.orde = 0; d.op = d.rp.clone(); if (on) d.op.y += .32; d.oq = on ? this.endereita(d) : d.rq; }
     }); this.repouso = 0;
   }
   baleira() { this.cubEst = 'lanza'; this.cubT = 0; this.enerxia = 0; }
@@ -261,7 +286,8 @@ export class Mesa3D {
   repousa(si) { if (this.cubEst === 'axita' || this.cubEst === 'lanza') { if (si) return; } if (si) { this.cubEst = 'mesa'; this.cub.visible = true; this.cubDentro = true; } else if (this.cubEst === 'mesa' || this.cubEst === 'axita') { this.cubEst = 'vaise'; } this.repouso = 0; }
   lanzar(vs, idx, forza) { // → Promise ao parar
     this.enerxia = 0; this.cubEst = 'lanza'; this.cubT = 0; this.cub.visible = true; if (!this.cubDentro) { this.cub.position.set(0, 1.6, 4.4); this.cub.rotation.set(-.4, 0, 0); }
-    const { fr, golpes, dur } = simula(idx.length, forza), fin = fr[fr.length - 1]; idx.forEach((i, k) => { const d = this.dados[i], f = fin[k]; d.voa = true; d.auto = false; d.vista = 1; d.sitio = 1; d.on = false; d.orde = 0; d.rp.set(f[0], MEDIO, f[2]); d.rq.set(f[3], f[4], f[5], f[6]); d.escO = 0; this.pon(d, vs[k], d.rq); });
+    this.dados.forEach((d, i) => { if (d.fx && !idx.includes(i)) d.escO = 0; }); // os demais apártanse mentres rodan estes
+    const { fr, golpes, dur } = simula(idx.length, forza, [], idx.map(i => this.dados[i].tipo)), fin = fr[fr.length - 1]; idx.forEach((i, k) => { const d = this.dados[i], f = fin[k]; d.voa = true; d.auto = false; d.vista = 1; d.sitio = 1; d.on = false; d.orde = 0; d.rp.set(f[0], d.mh, f[2]); d.rq.set(f[3], f[4], f[5], f[6]); d.escO = 0; this.pon(d, vs[k], d.rq); });
     return new Promise(res => { this.anim = { idx, fr, golpes, dur, t: -.17, g: 0, res }; });
   }
   // Arena: lanza k dados novos contra os que xa hai; devolve as caras de todos e deixa a animación lista

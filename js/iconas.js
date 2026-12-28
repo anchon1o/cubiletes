@@ -1,10 +1,14 @@
-import { SIMB } from './simbolos.js';
+import { SIMB, CTH } from './simbolos.js';
 const P = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
 // dado plano: corpo na cor do texto e puntos en negativo
 const D = (x, y, s, v, r = 0, a = '') => `<g transform="translate(${x} ${y}) rotate(${r})"><rect class="c ${a}" x="${-s / 2}" y="${-s / 2}" width="${s}" height="${s}" rx="${s * .19}"/>${P[v].map(([p, q]) => `<circle class="b" cx="${p * s * .25}" cy="${q * s * .25}" r="${s * (v === 1 ? .15 : .1)}"/>`).join('')}</g>`;
 const S = x => `<svg viewBox="0 0 64 64" aria-hidden="true">${x}</svg>`, F = (d, a = '', t = '') => `<path class="c ${a}" d="${d}" ${t}/>`;
 const G = (o, a = '') => `<svg viewBox="0 0 100 100" aria-hidden="true"><path class="c ${a}" d="${o.d}"/><path class="b" d="${o.o}"/></svg>`;
 export const MAR = i => G(SIMB.mar[i]), CHOUR = () => G(SIMB.chourizo);
+export const CTHU = k => { const s = CTH[k]; return `<svg viewBox="0 0 100 100" aria-hidden="true">${s.f ? `<path class="c" d="${s.f}"/>` : ''}${s.s ? `<path d="${s.s}" fill="none" stroke="currentColor" stroke-width="${s.l}" stroke-linecap="round" stroke-linejoin="round"/>` : ''}${s.o ? `<path class="b" d="${s.o}"/>` : ''}</svg>`; };
+// silueta de cada dado: 4 triángulo · 6 cadrado · 8 rombo · 10 cometa · 12 decágono · 20 hexágono
+export const SILU = l => ({ 4: 'M50 6L96 88H4Z', 6: 'M12 12H88V88H12Z', 8: 'M50 2L94 50L50 98L6 50Z', 10: 'M50 3L97 44V60L50 97L3 60V44Z', 12: 'M50 3L79 12L97 37V63L79 88L50 97L21 88L3 63V37L21 12Z', 20: 'M50 2L93 26V74L50 98L7 74V26Z' }[l]);
+export const PERI = v => v < 5 ? '<b class="pe">' + ['', '−1', '−2', '+1', '+2'][v] + '</b>' : v === 5 ? `<svg viewBox="0 0 100 100">${[74, 58, 42, 26].map(y => `<ellipse class="c" cx="50" cy="${y}" rx="32" ry="11" stroke="var(--neg)" stroke-width="4"/>`).join('')}</svg>` : `<svg viewBox="0 0 100 100">${[20, 50, 80].map(x => `<circle class="c" cx="${x}" cy="30" r="10"/><path class="c" d="M${x - 14} 76C${x - 14} 34 ${x + 14} 34 ${x + 14} 76Z"/>`).join('')}</svg>`;
 export const dadiño = (v, tipo) => tipo === 'mart' ? G(SIMB.mart[v]) : tipo === 'chur' && v === 6 ? CHOUR() : tipo === 'bau' ? `<svg viewBox="0 0 100 100" aria-hidden="true"><path class="c" d="${SIMB.bau[v].d}"/><path class="b" d="${SIMB.bau[v].o}"/></svg>` : S(D(32, 32, 56, v));
 // Escaravello por pezas: b[v] = cantas ten xa de cada cara; o que falta vese en liña
 export function BICHO(b) {
@@ -12,6 +16,11 @@ export function BICHO(b) {
   return `<svg viewBox="0 0 120 120" class="bicho" aria-hidden="true">${pata.flat().map((d, i) => `<path d="${d}" class="${b[3] > i ? 'l' : 'fl'}"/>`).join('')}${['M53 22C50 12 43 7 34 8', 'M67 22C70 12 77 7 86 8'].map((d, i) => `<path d="${d}" class="${b[2] > i ? 'l' : 'fl'}"/>`).join('')}<path ${e(5, 0)} d="M41 41C39 27 48 19 60 19C72 19 81 27 79 41C74 47 46 47 41 41Z"/><path ${e(6, 0)} d="M60 43C78 43 88 56 88 75C88 98 76 112 60 112C44 112 32 98 32 75C32 56 42 43 60 43Z"/><path ${e(4, 0)} d="M57 50C43 52 37 62 37 76C37 92 45 103 57 106Z"/><path ${e(4, 1)} d="M63 50C77 52 83 62 83 76C83 92 75 103 63 106Z"/>${[51, 69].map((x, i) => `<circle cx="${x}" cy="31" r="5" class="${b[1] > i ? 'b' : 'f'}"/>`).join('')}</svg>`;
 }
 export const ICONA = {
+  buttonmen: S(`<path class="c" d="${SILU(20)}" transform="translate(1 2) scale(.42)"/><path class="b" d="M22 13L32 31H12Z"/><path class="c a" d="${SILU(8)}" transform="translate(27 25) scale(.36)"/><path class="b" d="M29.500 43H60.500L45 51Z"/>`),
+  knuckle: S([[0, 0, 5], [1, 0, 0], [2, 0, 3], [0, 1, 5], [1, 1, 0], [2, 1, 0], [0, 2, 0], [1, 2, 1], [2, 2, 0]].map(([x, y, v]) => v ? D(12 + x * 20, 12 + y * 20, 17, v, 0, v === 5 ? 'a' : '') : `<rect class="c" opacity=".35" x="${3.5 + x * 20}" y="${3.5 + y * 20}" width="17" height="17" rx="3"/>`).join('')),
+  qwinto: S([[14, 8, 4], [8, 25, 4], [2, 42, 4]].map(([x, y, n], f) => [...Array(n)].map((_, i) => i === [1, 3, 0][f] ? `<path class="c a" d="M${x + i * 12.500 + 5.500} ${y - 1}l6.300 4.800-2.400 7.600h-7.800l-2.400-7.600z"/>` : `<circle class="c" cx="${x + i * 12.500 + 5.500}" cy="${y + 5.500}" r="5.500"/>`).join('')).join('')),
+  cthulhu: S(`<path class="c a" d="${SILU(12)}" transform="translate(2 2) scale(.6)"/><g transform="translate(15 13) scale(.34)"><path class="b" d="${CTH[4].f}"/><path d="${CTH[4].s}" fill="none" stroke="var(--neg)" stroke-width="9" stroke-linecap="round"/><path class="c a" d="${CTH[4].o}"/></g>`),
+  perinola: S('<path class="c" d="M29 3h6v11h-6z"/><path class="c a" d="M12 14h40v25L32 61 12 39z"/><path class="b" d="M22 19h20v5h-7.200v13h-5.600V24H22z"/>'),
   craps: S(D(21, 25, 31, 6, -11) + D(43, 40, 31, 5, 13, 'a')),
   lcr: S('<rect class="c" x="7" y="7" width="50" height="50" rx="10"/><path class="b" d="M25 17h9v22h12v8H25z"/>' + F('M2 32l9-8v5h6v6h-6v5z', 'a')),
   escaravello: S('<g transform="translate(2 1) scale(.5)">' + '<path class="l" style="stroke-width:7" d="M37 56L20 47L9 51M83 56L100 47L111 51M34 74L15 74L7 81M86 74L105 74L113 81M39 91L23 100L18 112M81 91L97 100L102 112M53 22C50 12 43 7 34 8M67 22C70 12 77 7 86 8"/><path class="c" d="M41 41C39 27 48 19 60 19C72 19 81 27 79 41C74 47 46 47 41 41Z"/><path class="c a" d="M57 47C40 50 33 62 33 78C33 97 43 109 57 112ZM63 47C80 50 87 62 87 78C87 97 77 109 63 112Z"/></g>'),
