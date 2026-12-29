@@ -1198,10 +1198,254 @@ const decatlon = {
     return [n > b && n >= (1 - .5 ** q) * (n + (q > 1 ? 5 : 4)) ? 'vale' : 'tirar'];
   }
 };
-export const XOGOS = [dezmil, xenerala, iate, poker, dudo, mia, buttonmen, knuckle, choque, cumes, churrasco, percebes, marciano, furanchos, filas, qwinto, craps, murcia, guirg, caixa, barco, medianoite, tresfora, x421, porco, dropdead, decatlon, escaravello, lcr, cthulhu, perinola, chin, chohan, bau, bobing];
+
+/* ---------- Mino Dice: bazas con dados e prognóstico ----------
+   0 minotauro · 1 grifo · 2 serea · 3 vermello · 4 amarelo · 5 morado · 6 gris; valor 0 = bandeira */
+export const MINO = [{ n: 1, c: 'MMMMFF' }, { n: 3, c: 'GGGGFF' }, { n: 2, c: 'SSSSFF' }, { n: 7, c: '556677' }, { n: 7, c: '334455' }, { n: 8, c: '112233' }, { n: 8, c: 'FFF117' }];
+export const caraMino = (t, v) => { const c = MINO[t].c[v - 1]; return c === 'F' ? 0 : +c || c; };
+export function ganaBaza(m) { // m: [{j,t,v}] en orde de tirada → índice de quen leva a baza
+  const x = m.map(q => caraMino(q.t, q.v)), ult = k => x.lastIndexOf(k), M = x.includes('M'), G = x.includes('G'), S = x.includes('S');
+  if (M || G || S) return S && M || !M && !G ? ult('S') : M ? ult('M') : ult('G');
+  const mx = Math.max(...x); return mx ? ult(mx) : x.length - 1;
+}
+const mino = {
+  id: 'mino', min: 3, max: 6, nd: 6, uni: 'pts', oculto: true, ops: {},
+  novo(n) { const s = Object.assign(base(n, n), { roldas: n < 5 ? 8 : n === 5 ? 7 : 6, tir: { n: 0, idx: [], j: 0 } }); this.reparte(s); return s; },
+  reparte(s) {
+    const b = MINO.flatMap((q, t) => Array(q.n).fill(t)); for (let i = b.length; i > 1;) { const j = rnd(i--); [b[i], b[j]] = [b[j], b[i]]; }
+    s.maos = s.puntos.map(() => b.splice(0, s.rolda).sort()); s.ap = Array(s.n).fill(null); s.baz = Array(s.n).fill(0); s.bon = Array(s.n).fill(0); s.dif = null; s.baza = 0; s.abre = (s.rolda - 1) % s.n; s.quenda = s.abre;
+    s.pend = [...Array(s.n).keys()]; s.fase = 'apostas'; this.limpaMesa(s); di(s, 'm_mnap', { n: s.rolda });
+  },
+  limpaMesa(s) { s.mesa = []; s.pao = -1; s.esc = -1; const n = s.n, pf = n > 4 ? 3 : n; s.dados = Array.from({ length: n }, (_, i) => { const f = Math.floor(i / pf), e = Math.min(pf, n - f * pf); return { v: 0, g: 0, tipo: 'z6', fx: [(i % pf - (e - 1) / 2) * 1.55, n > 4 ? -1.7 + f * 2 : -.6] }; }); s.voan = [0]; },
+  activos: s => s.fase === 'apostas' ? s.pend : [s.quenda],
+  pode(s, j) { const m = s.maos[j]; return m && s.pao >= 0 && m.includes(s.pao) ? m.filter(t => t < 3 || t === s.pao) : m || []; },
+  ctl(s, j) {
+    const m = s.maos[j] || [], pod = s.fase === 'xogar' ? this.pode(s, j) : [], man = { t: 'man', on: s.fase === 'xogar', l: [...new Set(m)].map(t => ({ t, n: m.filter(x => x === t).length, off: s.fase === 'xogar' && !pod.includes(t), sel: s.fase === 'xogar' && s.esc === t })) };
+    if (s.fase === 'apostas') return [man, { t: 'info', k: 'i_mnap' }, { t: 'opcs', a: 'puxar', que: 'num', m: s.rolda + 1, l: Array.from({ length: s.rolda + 1 }, (_, x) => ({ x })) }];
+    return [man, { t: 'info', k: s.pao >= 0 && m.includes(s.pao) ? 'i_mnserve' : 'i_mncalquera', p: { c: 'mn' + Math.max(3, s.pao) } }, Object.assign(TIRAR(1), { off: s.esc < 0 })];
+  },
+  facer(s, a, x, j) {
+    if (a === 'puxar' && s.fase === 'apostas' && s.pend.includes(j) && x >= 0 && x <= s.rolda) { s.ap[j] = x; s.pend = s.pend.filter(q => q !== j); if (!s.pend.length) { s.fase = 'xogar'; this.unica(s); di(s, 'm_mnabre', { j: s.quenda }); } return; }
+    if (a === 'coller' && s.fase === 'xogar' && this.pode(s, s.quenda).includes(x)) { s.esc = x; return; }
+    if (a === 'tirar' && s.fase === 'xogar' && s.esc >= 0) {
+      const j = s.quenda, t = s.esc, i = s.mesa.length; s.maos[j].splice(s.maos[j].indexOf(t), 1); s.dados[i].tipo = 'z' + t; tira(s, [i]); if (t > 2 && s.pao < 0) s.pao = t; s.mesa.push({ j, t, v: s.dados[i].v }); s.esc = -1; s.voan = [i + 1];
+      const c = caraMino(t, s.dados[i].v);
+      if (s.mesa.length < s.n) { s.quenda = (j + 1) % s.n; this.unica(s); return di(s, c === 0 ? 'm_mnband' : +c ? 'm_mntira' : 'm_mnfig', { j, n: c, c: 'mv' + c }); }
+      const k = ganaBaza(s.mesa), g = s.mesa[k], X = s.mesa.map(q => caraMino(q.t, q.v)); s.baz[g.j]++; s.leva = k; s.dados[k].g = 2;
+      if (!X.includes(0)) { if (X[k] === 'S' && X.includes('M')) s.bon[g.j] += 50; if (X[k] === 'M') s.bon[g.j] += 30 * X.filter(q => q === 'G').length; }
+      s.quenda = g.j; di(s, 'm_mnleva', { j: g.j }); return agarda(s, 2400, 'baza');
+    }
+    if (a === 'seguir') {
+      if (s.segue === 'baza') {
+        s.baza++; if (s.baza < s.rolda) { this.limpaMesa(s); s.fase = 'xogar'; this.unica(s); return di(s, 'm_mnabre', { j: s.quenda }); }
+        s.dif = s.ap.map((p, j) => p === 0 ? (s.baz[j] ? -10 : 10) * s.rolda : p === s.baz[j] ? 20 * p + s.bon[j] : -10 * Math.abs(p - s.baz[j])); s.dif.forEach((d, j) => { s.puntos[j] += d; }); s.leva = undefined; di(s, 'm_mnconta'); return agarda(s, 4200, 'man');
+      }
+      if (s.rolda >= s.roldas) return fin(s); s.rolda++; this.reparte(s);
+    }
+  },
+  unica(s) { const p = [...new Set(this.pode(s, s.quenda))]; s.esc = p.length === 1 ? p[0] : -1; },
+  bot(s, j) {
+    const m = s.maos[j], n = s.n;
+    if (s.fase === 'apostas') { const f = [.62, .5, .42, 1.55 / n, .75 / n, .15 / n, .4 / n], e = m.reduce((a, t) => a + f[t], 0); return ['puxar', Math.max(0, Math.min(s.rolda, Math.round(e + (Math.random() - .5) * .5)))]; }
+    if (s.esc >= 0) return ['tirar']; const p = [...new Set(this.pode(s, j))], falta = s.ap[j] - s.baz[j], q = n - 1 - s.mesa.length;
+    const prob = t => { let w = 0; for (let v = 1; v < 7; v++) { const c = caraMino(t, v), g = ganaBaza([...s.mesa, { j, t, v }]) === s.mesa.length; if (g) w += (typeof c === 'string' ? .8 : c === 0 ? 0 : .2 + c * .1) ** q; } return w / 6; };
+    const l = p.map(t => [t, prob(t)]).sort((a, b) => falta > 0 ? b[1] - a[1] : a[1] - b[1] || a[0] - b[0]); return ['coller', l[0][0]];
+  }
+};
+
+/* ---------- Lock 'n' Roll: 4 dados de cor nunha grella de 4×4 ----------
+   casa: null · 0-15 (cor*4 + número-1) · 16 comodín */
+export const GRUPOS4 = (() => { const g = []; for (let i = 0; i < 4; i++) { g.push([0, 1, 2, 3].map(k => i * 4 + k), [0, 1, 2, 3].map(k => k * 4 + i)); } g.push([0, 5, 10, 15], [3, 6, 9, 12], [0, 3, 12, 15]); for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) g.push([0, 1, 4, 5].map(k => y * 4 + x + k)); return g; })();
+const base4 = v => {
+  const u = new Set(v).size, C = [0, 0, 0, 0], N = [0, 0, 0, 0]; v.forEach(x => { C[x >> 2]++; N[x & 3]++; }); const c = C.filter(Boolean).length, n = N.filter(Boolean).length, par = q => q.filter(x => x === 2).length === 2;
+  if (c === 1 && n === 1) return 400; if (c === 1 && n === 4 || n === 1 && c === 4) return 200; if (c === 4 && n === 4) return 100; if (u === 2 && v.every(x => v.filter(y => y === x).length === 2)) return 60; if (c === 1 || n === 1) return 40; if (c === 2 && n === 2 && u === 4) return 20; if (c === 4 || n === 4) return 10; return par(C) || par(N) ? 5 : 0;
+};
+const memo4 = {};
+export function combo4(v) { // → [puntos, limpa]
+  const w = v.slice().sort((a, b) => a - b), k = w.join(); if (memo4[k]) return memo4[k]; const f = w.filter(x => x < 16), q = 4 - f.length; let m = 0;
+  if (q > 2) m = 400; else { const r = a => { if (a.length === 4) { m = Math.max(m, base4(a)); return; } for (let x = 0; x < 16; x++) r([...a, x]); }; r(f); }
+  return memo4[k] = [Math.round(m * .75 ** q), m >= 100];
+}
+const potencial = (() => { const m = {}; return v => { const w = v.filter(x => x !== null).sort((a, b) => a - b), k = w.join(); if (k in m) return m[k]; if (!w.length) return m[k] = 6; if (w.length === 4) return m[k] = 0; const f = w.filter(x => x < 16), C = new Set(f.map(x => x >> 2)).size, N = new Set(f.map(x => x & 3)).size, l = f.length || 1, H = [0, .06, .22, .62][w.length]; let p = 0; if (C === 1 && N === 1) p = 400 * H * .5; if (C === 1 && N === l) p = Math.max(p, 200 * H); if (N === 1 && C === l) p = Math.max(p, 200 * H); if (C === l && N === l) p = Math.max(p, 100 * H * 1.5); return m[k] = p; }; })();
+const lock = {
+  id: 'lock', min: 1, max: 6, nd: 4, uni: 'pts', ops: { tope: [0, 10, 20] },
+  novo(n, o) { const s = Object.assign(base(n, 4), { m: Array.from({ length: n }, () => Array(16).fill(null)), feitos: Array.from({ length: n }, () => Array(20).fill(false)), com: Array(n).fill(0), prox: Array.from({ length: n }, () => ({ f: 250, p: 250, b: 1000 })), acabou: Array(n).fill(false), fora: Array(n).fill(false) }); if (o.tope || n > 1) s.roldas = o.tope || 20; this.abre(s); return s; },
+  abre(s) { s.dados = Array.from({ length: 4 }, () => ({ v: 0, g: 0, l: 4, tipo: 'y' + rnd(4) })); s.man = []; s.sel = -1; s.novas = []; s.bri = []; s.fase = 'tirar'; },
+  ctl(s) {
+    if (s.fase === 'tirar') return [TIRAR(4)]; const j = s.quenda;
+    return [{ t: 'lock' }, { t: 'dados', toc: s.man.map((q, i) => q === null ? -1 : i).filter(i => i >= 0) }, { t: 'pecas', l: s.man, sel: s.sel, com: s.com[j] }, { t: 'info', k: 'i_lk', p: { n: s.prox[j].f } }, BTN('fixar', 'fixar', {}, { pri: 1, off: !s.novas.length })];
+  },
+  facer(s, a, x) {
+    const j = s.quenda, m = s.m[j];
+    if (a === 'tirar' && s.fase === 'tirar') { tira(s, [0, 1, 2, 3]); s.man = s.dados.map(d => +d.tipo[1] * 4 + d.v - 1); s.sel = 0; s.fase = 'colocar'; return di(s, 'm_lkpon', { j }); }
+    if (s.fase === 'colocar') {
+      if (a === 'coller' || a === 'tocar') { if (x === 4 ? s.com[j] > 0 : s.man[x] !== null && x < 4) s.sel = x; return; }
+      if (a === 'por') {
+        const [i, c] = Array.isArray(x) ? x : [s.sel, x]; if (!(c >= 0 && c < 16)) return;
+        let nv = s.novas.length - 1; while (nv >= 0 && s.novas[nv][0] !== c) nv--; if (nv >= 0 && (i !== 4 || m[c] === 16)) { const [, k, ant] = s.novas[nv]; m[c] = ant; if (k === 4) s.com[j]++; else { s.man[k] = m0(s, k); s.dados[k].v = s.dados[k].w; } s.novas.splice(nv, 1); s.sel = k; return; }
+        if (i === 4 ? !s.com[j] || m[c] === 16 : !(i >= 0) || s.man[i] === null || s.man[i] === undefined || m[c] !== null) return;
+        s.novas.push([c, i, m[c]]); if (i === 4) { m[c] = 16; s.com[j]--; } else { m[c] = s.man[i]; s.man[i] = null; s.dados[i].w = s.dados[i].v; s.dados[i].v = 0; }
+        const q = s.man.findIndex(z => z !== null); s.sel = q >= 0 ? q : s.com[j] && i === 4 ? 4 : -1; return;
+      }
+      if (a === 'fixar' && s.novas.length) return this.puntua(s);
+    }
+    if (a === 'seguir') {
+      if (s.segue === 'limpar') {
+        s.limpar.forEach(c => { m[c] = null; }); GRUPOS4.forEach((g, k) => { if (g.some(c => s.limpar.includes(c))) s.feitos[j][k] = false; }); s.bri = []; if (s.limpar.length && m.every(q => q === null)) { s.com[j] < 2 ? s.com[j]++ : (s.puntos[j] += s.prox[j].b); }
+        s.limpar = [];
+      }
+      const cheo = m.every(q => q !== null) && !s.com[j]; if (!cheo && s.man.some(q => q !== null) ) { s.fase = 'colocar'; s.sel = s.man.findIndex(q => q !== null); return; }
+      if (cheo) { s.fora[j] = true; if (s.fora.every(Boolean)) return fin(s); }
+      do { s.quenda = (s.quenda + 1) % s.n; if (!s.quenda) { if (s.roldas && s.rolda >= s.roldas) return fin(s); s.rolda++; } } while (s.fora[s.quenda]);
+      this.abre(s); di(s, 'm_quenda', { j: s.quenda });
+    }
+  },
+  puntua(s) {
+    const j = s.quenda, m = s.m[j], F = s.feitos[j]; let t = 0; const lim = new Set(), bri = new Set(), novos = s.novas.map(q => q[0]);
+    s.novas.forEach(([c]) => { if (m[c] === 16) GRUPOS4.forEach((g, k) => { if (g.includes(c)) F[k] = false; }); });
+    GRUPOS4.forEach((g, k) => { if (F[k] || g.some(c => m[c] === null)) return; const [p, l] = combo4(g.map(c => m[c])); F[k] = true; if (p) { t += p; g.forEach(c => bri.add(c)); } if (l) g.forEach(c => lim.add(c)); });
+    s.novas = []; s.bri = [...bri]; s.limpar = [...lim]; s.puntos[j] += t; const P = s.prox[j]; P.f -= t; let co = 0; while (P.f <= 0) { if (s.com[j] === 2) { s.puntos[j] += P.b; P.b = Math.min(64000, P.b * 2); } else { s.com[j]++; co = 1; } P.p = Math.min(1500, P.p + 250); P.f += P.p; }
+    di(s, t ? co ? 'm_lkcom' : 'm_suma' : 'm_lknada', { j, n: t }); agarda(s, t ? 1700 : 600, 'limpar');
+  },
+  bot(s) {
+    const j = s.quenda; if (s.fase === 'tirar') return ['tirar']; const m = s.m[j], F = s.feitos[j], man = s.man.map((q, i) => q === null ? -1 : i).filter(i => i >= 0), livres = m.filter(q => q === null).length;
+    const nota = (mm, jk) => { let v = 0; const lim = new Set(); GRUPOS4.forEach((g, k) => { const q = g.map(c => mm[c]); if (q.includes(null)) { v += potencial(q); return; } if (F[k] && !g.some(c => jk && jk.includes(c))) return; const [p, l] = combo4(q); v += p; if (l) g.forEach(c => lim.add(c)); }); const oc = mm.filter((q, c) => q !== null && !lim.has(c)).length; return v + lim.size * 28 - (oc > 9 ? (oc - 9) ** 2 * 14 : 0); };
+    if (man.length && livres) {
+      let f = [{ m, r: man, a: null, v: 0 }]; for (let k = 0; k < Math.min(man.length, livres); k++) { const g = []; f.forEach(e => e.r.forEach(i => e.m.forEach((q, c) => { if (q !== null) return; const mm = e.m.slice(); mm[c] = s.man[i]; g.push({ m: mm, r: e.r.filter(z => z !== i), a: e.a || [i, c], v: nota(mm) }); }))); g.sort((a, b) => b.v - a.v); f = g.slice(0, 7); }
+      return ['por', f[0].a];
+    }
+    if (s.com[j]) { const b0 = nota(m, s.novas.filter(q => q[1] === 4).map(q => q[0])); let b = null, mv = livres < 3 ? -1e9 : b0 + 260; m.forEach((q, c) => { if (q === 16) return; const mm = m.slice(); mm[c] = 16; const v = nota(mm, [c]); if (v > mv) { mv = v; b = c; } }); if (b !== null) return ['por', [4, b]]; }
+    return ['fixar'];
+  }
+};
+const m0 = (s, k) => +s.dados[k].tipo[1] * 4 + s.dados[k].w - 1;
+
+/* ---------- Dungeon Roll ----------
+   Equipo: 1 guerreiro · 2 clérigo · 3 maga · 4 ladrón · 5 campión · 6 pergamiño. Alxube: 1 trasno · 2 esqueleto · 3 lodo · 4 cofre · 5 poción · 6 dragón
+   e: 0 dispoñible · 1 no cemiterio (equipo) ou fóra (alxube) · 2 na gorida do dragón */
+export const FICHAS = [0, 3, 3, 3, 3, 4, 3, 6, 3, 4, 4]; // espada, talismán, cetro, gazúas, anel, pergamiño, escamas, poción, carnada, portal
+export const FCLASE = { 1: 1, 2: 2, 3: 3, 4: 4, 6: 6 };
+const HER = [null, null, [1, 2, 3, 4, 5], null, [1, 2], [2, 3], [1, 3], [3, 4]]; // 0 mercenaria · 1 cabaleira · 2 feiticeira · 3 medio trasno · 4 cruzado · 5 ocultista · 6 espadachín máxico · 7 xograr
+const calab = {
+  id: 'calab', min: 1, max: 4, nd: 14, uni: 'pts', ops: { herois: [1, 0] },
+  novo(n, o) { const s = Object.assign(base(n, 0), { roldas: 3, tes: Array.from({ length: n }, () => Array(11).fill(0)), bolsa: FICHAS.slice(), her: null }); if (o.herois) { const h = [0, 1, 2, 3, 4, 5, 6, 7]; s.her = s.puntos.map(() => h.splice(rnd(h.length), 1)[0]); } this.parte(s); di(s, 'm_empeza', { j: 0 }); return s; },
+  parte(s) { s.dados = Array.from({ length: 14 }, (_, i) => ({ v: 0, g: 0, e: i < 7 ? 0 : 1, tipo: i < 7 ? 'z10' : 'z11' })); s.nivel = 0; s.ext = []; s.sel = null; s.ult = false; s.drag = []; s.dragOn = false; s.revs = 0; s.marc = null; s.fase = 'tirar'; s.voan = [0, 1, 2, 3, 4, 5, 6]; },
+  h: s => s.her ? s.her[s.quenda] : -1, mestre: s => s.puntos[s.quenda] >= 5,
+  eq(s) { const c = Array(7).fill(0); for (let i = 0; i < 7; i++) if (!s.dados[i].e && s.dados[i].v) c[s.dados[i].v]++; s.ext.forEach(k => c[k]++); return c; },
+  al(s) { const c = Array(7).fill(0); for (let i = 7; i < 14; i++) if (s.dados[i].e === 0) c[s.dados[i].v]++; c[6] = this.gorida(s); return c; },
+  gorida: s => s.dados.filter((d, i) => i > 6 && d.e === 2).length,
+  monstros(s) { const a = this.al(s); return a[1] + a[2] + a[3]; },
+  como(s, k) { const H = HER[this.h(s)]; return this.h(s) === 2 ? k === 6 ? H : [k] : H && H.includes(k) ? H : [k]; }, // por que clases pode pasar un compañeiro
+  poder(s) { return !s.sel ? null : s.sel.u ? { 4: [1, 2], 6: [1, 3] }[this.h(s)] || [] : s.sel.p ? this.como(s, s.sel.p) : FCLASE[s.sel.t] ? this.como(s, FCLASE[s.sel.t]) : []; },
+  precisa(s) { return this.h(s) === 1 && this.mestre(s) ? 2 : 3; },
+  // cantas clases distintas se poden xuntar aínda contra o dragón
+  xunta(s, usadas) { const l = []; const c = this.eq(s); for (let k = 1; k < 7; k++) for (let i = 0; i < c[k]; i++) { const q = this.como(s, k).filter(z => z < 6); if (q.length) l.push(q); } for (const t in FCLASE) for (let i = 0; i < s.tes[s.quenda][t]; i++) { const q = this.como(s, FCLASE[t]).filter(z => z < 6); if (q.length) l.push(q); } if (!s.ult && [4, 6].includes(this.h(s)) && !this.mestre(s)) l.push(this.h(s) === 4 ? [1, 2] : [1, 3]); const v = new Set(usadas); const dono = {}; let n = v.size; const proba = (i, x) => { for (const k of l[i]) { if (v.has(k) || x.has(k)) continue; x.add(k); if (dono[k] === undefined || proba(dono[k], x)) { dono[k] = i; return true; } } return false; }; l.forEach((_, i) => { if (proba(i, new Set())) n++; }); return n; },
+  alvos(s) { // casas do alxube onde vale quen está escollido
+    if (s.fase !== 'loita' || !s.sel) return []; const a = this.al(s), M = this.monstros(s), h = this.h(s), P = this.poder(s) || [], r = [], comp = P.some(k => k < 6), saq = !M || h === 3;
+    if (s.sel.u && (h === 0 || h === 2)) return [1, 2, 3].filter(k => a[k]); if (s.sel.t && !FCLASE[s.sel.t]) return [];
+    if (s.dragOn || !M && a[6] >= 3) { if (P.some(k => k < 6 && !s.drag.includes(k)) && this.xunta(s, s.drag) >= this.precisa(s)) r.push(6); if (s.dragOn) return r; }
+    if (comp) [1, 2, 3].forEach(k => { if (a[k]) r.push(k); }); if (saq) { if (comp && a[4]) r.push(4); if (a[5] && !s.sel.u) r.push(5); } return r;
+  },
+  marcables(s) { return s.dados.map((d, i) => i < 7 ? !d.e && d.v ? i : -1 : s.marc && s.marc.todo && d.e === 0 ? i : -1).filter(i => i >= 0); },
+  ctl(s) {
+    const T = s.tes[s.quenda], h = this.h(s), me = this.mestre(s), H = h >= 0 ? [{ t: 'info', k: 'hs_' + h + (me && [0, 1, 7].includes(h) ? 'm' : '') }] : [];
+    if (s.fase === 'tirar') return [...H, TIRAR(7)]; if (s.fase === 'baixar') return [TIRAR(s.baixa, 'tirar_n')];
+    if (s.fase === 'revivir') return [{ t: 'cova' }, { t: 'info', k: 'i_caviva', p: { n: s.revs } }, { t: 'opcs', a: 'vivir', que: 'eq', m: 6, l: [1, 2, 3, 4, 5, 6].map(x => ({ x })) }];
+    if (s.fase === 'marcar') { const n = s.marc.x.length; return [{ t: 'cova', marcar: this.marcables(s) }, { t: 'info', k: s.marc.todo ? 'i_camarca' : 'i_camarcaeq' }, Object.assign(TIRAR(n, 'tirar_n'), { off: !n }), ...(s.marc.libre ? [BTN('deixar', 'asi_vale')] : [])]; }
+    const a = this.al(s), M = this.monstros(s), al = this.alvos(s), dr = s.dragOn || !M && a[6] >= 3, ti = s.sel && s.sel.t, r = [{ t: 'cova', al, eq: s.dragOn ? [1, 2, 3, 4, 5, 6].filter(k => this.como(s, k).some(z => z < 6 && !s.drag.includes(z))) : [1, 2, 3, 4, 5, 6], te: true }];
+    r.push({ t: 'info', k: ti && !FCLASE[ti] ? 'td_' + ti : s.sel && s.sel.u ? 'hu_' + h + (me ? 'm' : '') : s.sel ? s.sel.p === 6 || ti === 6 ? 'i_caperg' : al.length ? 'i_catoca' : 'i_canon' : M ? 'i_caloita' : dr ? s.dragOn || this.xunta(s, s.drag) >= this.precisa(s) ? 'i_cadrag' : 'i_cadragnon' : a[4] + a[5] ? 'i_cabotin' : 'i_calimpo', p: { n: this.precisa(s) - s.drag.length } });
+    if (ti && !FCLASE[ti] && this.usable(s, ti)) r.push(BTN('usar', 'usar', {}, { pri: 1 })); if (s.sel && (s.sel.p === 6 || ti === 6) && !s.dragOn) r.push(BTN('reler', 'ca_reler', {}, { pri: 1 }));
+    if (h >= 0 && !s.ult && !s.sel && this.ulti(s)) r.push(BTN('ultimo', 'hn_' + h));
+    if (M || dr) r.push(BTN('fuxir', s.medo ? 'fuxir2' : 'fuxir', {}, { mal: s.medo })); else { r.push(BTN('retirar', 'ca_retirar', { n: s.nivel }, { pri: 1 })); if (s.nivel < 10) r.push(BTN('afondar', 'ca_baixar', { n: s.nivel + 1 }, { pri: 1 })); }
+    return r;
+  },
+  salva(s) { const T = s.tes[s.quenda]; return suma(this.eq(s)) || T.some((n, t) => n && (FCLASE[t] || this.usable(s, t))) || this.h(s) >= 0 && !s.ult && this.ulti(s); },
+  usable(s, t) { const a = this.al(s); return t == 5 ? a[6] > 0 : t == 8 ? !s.dragOn && s.dados.some((d, i) => i < 7 && d.e) : t == 9 ? this.monstros(s) > 0 : t == 10; },
+  ulti(s) { const h = this.h(s), a = this.al(s), M = this.monstros(s), me = this.mestre(s); return [me ? !s.dragOn : M, M, M, a[1], me ? s.tes[s.quenda].some(Boolean) && (M || a[4] || a[5] || a[6]) : 1, a[2], me ? M || a[6] : 1, a[6]][h]; },
+  tesouro(s) { const j = s.quenda, t = suma(s.bolsa); if (!t) { s.puntos[j]++; return 0; } let r = rnd(t), k = 1; while (r >= s.bolsa[k]) r -= s.bolsa[k++]; s.bolsa[k]--; s.tes[j][k]++; return k; },
+  gasta(s) { if (s.sel.u) s.ult = true; else if (s.sel.t) this.tira1(s, s.sel.t); else { const k = s.sel.p, e = s.ext.indexOf(k); if (e >= 0) s.ext.splice(e, 1); else { const d = s.dados.find((d, i) => i < 7 && !d.e && d.v === k); d.e = 1; d.v = 0; } } s.sel = null; },
+  tira1(s, t) { s.tes[s.quenda][t]--; s.bolsa[t]++; },
+  fora(s, k, n) { for (let i = 7; i < 14 && n > 0; i++) { const d = s.dados[i]; if (d.e === 0 && d.v === k) { d.e = 1; d.v = 0; n--; } } },
+  baleirag(s) { s.dados.forEach((d, i) => { if (i > 6 && d.e === 2) { d.e = 1; d.v = 0; } }); },
+  revive(s, n) { const m = s.dados.filter((d, i) => i < 7 && d.e).length; s.revs = Math.min(n, m); if (s.revs) s.fase = 'revivir'; },
+  acaba(s, xp, k, p) { const j = s.quenda; s.puntos[j] += xp; if (!xp && k === 'm_cafuxe') s.mal = 1; s.sel = null; di(s, k, Object.assign({ j, n: xp }, p)); agarda(s, 2300, 'outro'); },
+  cae(s) { const g = s.dados.filter((d, i) => i > 6 && d.e === 0 && d.v === 6); g.forEach(d => { d.e = 2; }); return g.length; },
+  mira(s) { if (s.fase !== 'loita') return; const M = this.monstros(s), g = this.gorida(s); if ((M || s.dragOn || g >= 3) && !this.salva(s)) return this.acaba(s, 0, 'm_cafuxe'); },
+  facer(s, a, x) {
+    const j = s.quenda, h = this.h(s), me = this.mestre(s), T = s.tes[j]; if (a !== 'fuxir') s.medo = 0;
+    if (a === 'seguir') {
+      if (s.segue === 'outro') { s.quenda = (j + 1) % s.n; if (!s.quenda) { if (s.rolda >= 3) return this.remata(s); s.rolda++; } this.parte(s); return di(s, 'm_quenda', { j: s.quenda }); }
+      s.fase = 'baixar'; return;
+    }
+    if (a === 'tirar') {
+      if (s.fase === 'tirar') { const ix = [0, 1, 2, 3, 4, 5, 6]; tira(s, ix); ix.forEach(i => { const d = s.dados[i]; if (h === 1 && !me && d.v === 6) d.v = 5; d.g = 1; }); s.baixa = 1; s.voan = [7]; if (h === 0 && !me) { s.fase = 'marcar'; s.marc = { x: [], libre: 1 }; s.voan = []; } else s.fase = 'baixar'; return di(s, 'm_caequipo', { j }); }
+      if (s.fase === 'baixar') { const ix = []; s.dados.forEach((d, i) => { if (i > 6) { if (d.e === 2) d.v = 0; else if (ix.length < s.baixa) ix.push(i); else { d.e = 1; d.v = 0; } } }); s.nivel = s.baixa; s.ext = []; s.drag = []; s.dragOn = false; if (ix.length) tira(s, ix); ix.forEach(i => { s.dados[i].e = 0; }); const g = this.cae(s); s.fase = 'loita'; s.sel = null; di(s, g ? 'm_cadragon' : 'm_canivel', { n: s.nivel, g: this.gorida(s) }); return this.mira(s); }
+      if (s.fase === 'marcar' && s.marc.x.length) { const ix = s.marc.x; const L = s.marc.libre; tira(s, ix); ix.forEach(i => { if (i < 7) s.dados[i].g = 1; }); const g = this.cae(s); s.marc = null; s.fase = L ? 'baixar' : 'loita'; if (L) s.voan = [7]; di(s, g ? 'm_cadragon' : 'm_carepite', { j, g: this.gorida(s) }); return this.mira(s); } return;
+    }
+    if (a === 'marcar' && s.fase === 'marcar') { const [z, k] = x, l = this.marcables(s).filter(i => (i < 7) === !z && s.dados[i].v === k), m = l.filter(i => s.marc.x.includes(i)); s.marc.x = m.length === l.length ? s.marc.x.filter(i => !l.includes(i)) : [...s.marc.x, l.find(i => !m.includes(i))]; s.voan = s.marc.x; return; }
+    if (a === 'marcarl' && s.fase === 'marcar') { s.marc.x = x.filter(i => this.marcables(s).includes(i)); s.voan = s.marc.x; return; }
+    if (a === 'deixar' && s.fase === 'marcar' && s.marc.libre) { s.marc = null; s.voan = [7]; s.fase = 'baixar'; return; }
+    if (a === 'vivir' && s.fase === 'revivir' && x >= 1 && x <= 6) { const d = s.dados.find((d, i) => i < 7 && d.e); d.e = 0; d.v = x; d.g = 1; if (!--s.revs) { s.fase = 'loita'; di(s, 'm_caviva', { j }); this.mira(s); } return; }
+    if (s.fase !== 'loita') return;
+    if (a === 'eq') { if (this.eq(s)[x]) s.sel = s.sel && s.sel.p === x ? null : { p: x }; return; }
+    if (a === 'te') { if (!T[x]) return; if (s.sel && s.sel.u && h === 4 && me) { s.ult = true; this.tira1(s, x); s.sel = null; const A = this.al(s); [1, 2, 3, 4, 5].forEach(k => this.fora(s, k, 9)); this.baleirag(s); for (let i = 0; i < A[4]; i++) this.tesouro(s); s.dragOn = false; s.drag = []; di(s, 'm_catodo', { j }); if (A[5]) this.revive(s, A[5]); return; } s.sel = s.sel && s.sel.t === x ? null : { t: x }; return; }
+    if (a === 'ultimo' && h >= 0 && !s.ult && this.ulti(s)) {
+      if (h === 0 && me) { s.ult = true; s.marc = { x: [], todo: 1 }; s.voan = []; s.fase = 'marcar'; return; }
+      if (h === 1) { s.ult = true; s.dados.forEach((d, i) => { if (i > 6 && d.e === 0 && d.v < 4) { d.v = 6; d.e = 2; } }); di(s, 'm_cadragon', { g: this.gorida(s) }); return this.mira(s); }
+      if (h === 3 || h === 5) { const k = h === 3 ? 1 : 2, n = Math.min(me ? 2 : 1, this.al(s)[k]); s.ult = true; this.fora(s, k, n); for (let i = 0; i < n; i++) s.ext.push(h === 3 ? 4 : 1); return di(s, 'm_caune', { j }); }
+      if (h === 6 && me || h === 7) { s.ult = true; if (h === 6) [1, 2, 3, 4, 5].forEach(k => this.fora(s, k, 9)); this.baleirag(s); s.dragOn = false; s.drag = []; return di(s, 'm_calimpa', { j }); }
+      s.sel = { u: 1 }; return;
+    }
+    if (a === 'reler' && s.sel && !s.dragOn && (s.sel.p === 6 || s.sel.t === 6)) { this.gasta(s); s.marc = { x: [], todo: 1 }; s.voan = []; s.fase = 'marcar'; if (!this.marcables(s).length) { s.marc = null; s.fase = 'loita'; this.mira(s); } return; }
+    if (a === 'usar' && s.sel && s.sel.t && this.usable(s, s.sel.t)) {
+      const t = s.sel.t; this.tira1(s, t); s.sel = null;
+      if (t === 5) { this.baleirag(s); s.dragOn = false; s.drag = []; return di(s, 'm_caanel', { j }); } if (t === 8) return this.revive(s, 1);
+      if (t === 9) { s.dados.forEach((d, i) => { if (i > 6 && d.e === 0 && d.v < 4) { d.v = 6; d.e = 2; } }); di(s, 'm_cadragon', { g: this.gorida(s) }); return this.mira(s); }
+      return this.acaba(s, s.nivel, 'm_caportal');
+    }
+    if (a === 'alvo' && this.alvos(s).includes(x)) {
+      const P = this.poder(s), A = this.al(s), p1 = s.sel.p || FCLASE[s.sel.t] || 0;
+      if (s.sel.u && h === 0) { this.gasta(s); let n = 2; [x, 1, 2, 3].forEach(k => { const q = Math.min(n, this.al(s)[k]); this.fora(s, k, q); n -= q; }); di(s, 'm_camata', { j }); return this.mira(s); }
+      if (s.sel.u && h === 2) { this.gasta(s); let n = me ? 2 : 1; [x, 1, 2, 3].forEach(k => { for (let i = 7; i < 14 && n; i++) { const d = s.dados[i]; if (d.e === 0 && d.v === k) { d.v = 5; n--; } } }); di(s, 'm_caencanta', { j }); return this.mira(s); }
+      if (x < 4) { this.gasta(s); this.fora(s, x, P.includes(x) || P.includes(5) ? 9 : 1); if (me && (h === 0 && p1 === 1 || h === 7 && p1 === 5)) { const k = [x, 1, 2, 3].find(k => this.al(s)[k]); if (k) this.fora(s, k, 1); } di(s, this.monstros(s) ? 'm_camata' : 'm_calibre', { j }); return this.mira(s); }
+      if (x === 4) { const n = P.includes(4) || P.includes(5) ? A[4] : 1; this.gasta(s); this.fora(s, 4, n); let u = 0; for (let i = 0; i < n; i++) u = this.tesouro(s); di(s, n > 1 ? 'm_cacofres' : u ? 'm_cacofre' : 'm_cacofrexp', { j, n, c: u ? 'te' + u : '' }); return this.mira(s); }
+      if (x === 5) { this.gasta(s); const n = A[5]; this.fora(s, 5, 9); di(s, 'm_cabebe', { j }); return this.revive(s, n); }
+      if (x === 6) { // compañeiros distintos contra o dragón: escóllese a clase que deixa máis opcións
+        const op = P.filter(k => k < 6 && !s.drag.includes(k)); s.dragOn = true; this.gasta(s); let mk = op[0], mv = -1; op.forEach(k => { const v = this.xunta(s, [...s.drag, k]); if (v > mv) { mv = v; mk = k; } }); s.drag.push(mk);
+        if (s.drag.length >= this.precisa(s)) { this.baleirag(s); s.dragOn = false; s.drag = []; [4, 5].forEach(k => this.fora(s, k, 9)); s.puntos[j]++; this.tesouro(s); s.colle = 1; return di(s, 'm_cavence', { j }); } di(s, 'm_cagolpe', { j, n: this.precisa(s) - s.drag.length }); return this.mira(s);
+      }
+    }
+    if (a === 'fuxir' && !s.medo && this.salva(s)) { s.medo = 1; return; }
+    if (a === 'fuxir' && (this.monstros(s) || this.gorida(s) >= 3 || s.dragOn)) return this.acaba(s, 0, 'm_cafuxe');
+    if (this.monstros(s) || s.dragOn || this.gorida(s) >= 3) return;
+    if (a === 'retirar') return this.acaba(s, s.nivel, 'm_caretira');
+    if (a === 'afondar' && s.nivel < 10) { s.baixa = s.nivel + 1; s.fase = 'baixar'; s.sel = null; s.ext = []; const lib = [7, 8, 9, 10, 11, 12, 13].filter(i => s.dados[i].e !== 2); s.dados.forEach((d, i) => { if (i > 6 && d.e !== 2) { d.e = 1; d.v = 0; } }); s.voan = lib.slice(0, s.baixa); if (!lib.length) s.voan = []; s.baixa = s.nivel + 1; return di(s, 'm_cabaixa', { n: s.baixa }); }
+  },
+  remata(s) { s.xp = s.puntos.slice(); s.nt = s.tes.map(suma0); s.puntos = s.puntos.map((p, j) => p + s.nt[j] + s.tes[j][10] + 2 * Math.floor(s.tes[j][7] / 2)); s.dados.forEach(d => { d.v = 0; }); fin(s); const m = Math.min(...s.gan.map(j => s.nt[j])); s.gan = s.gan.filter(j => s.nt[j] === m); },
+  bot(s) {
+    if (s.fase === 'tirar' || s.fase === 'baixar') return ['tirar']; const c = this.eq(s), a = this.al(s), T = s.tes[s.quenda], M = this.monstros(s), h = this.h(s), me = this.mestre(s);
+    if (s.fase === 'revivir') return ['vivir', c[5] < 1 || c[1] && c[2] && c[3] && c[4] ? 5 : [1, 2, 3, 4].find(k => !c[k])];
+    if (s.fase === 'marcar') { if (s.marc.x.length) return ['tirar']; const l = this.marcables(s); if (s.marc.libre) { const v = l.filter(i => s.dados[i].v === 6); return v.length ? ['marcarl', v] : ['deixar']; } const m = l.filter(i => i > 6 && s.dados[i].v < 4); return ['marcarl', m.length ? m : l.filter(i => i > 6).length ? l.filter(i => i > 6) : l]; }
+    if (s.sel) { const al = this.alvos(s), t = s.sel.t; if (t && !FCLASE[t]) return this.usable(s, t) ? ['usar'] : ['te', t]; if (s.sel.u && h === 4 && me) return ['te', T.findIndex(Boolean)]; if ((s.sel.p === 6 || t === 6) && s.quer === 'reler') { return ['reler']; } const o = al.length ? al.includes(6) ? 6 : al.includes(4) ? 4 : al.includes(5) && !M ? 5 : al.slice().sort((p, q) => { const P = this.poder(s), f = k => (P.includes(k) || P.includes(5) ? a[k] : 1) * 10 + a[k]; return f(q) - f(p); })[0] : 0; return o ? ['alvo', o] : s.sel.p === 6 || t === 6 ? ['reler'] : s.sel.p ? ['eq', s.sel.p] : s.sel.t ? ['te', t] : ['fuxir']; }
+    const val = k => [0, 2, 2, 2, 2.5, 4, 1.500][k], pode = (k, z) => { const P = this.como(s, k); return P.includes(z) || P.includes(5); }, comp = k => this.como(s, k).some(z => z < 6), tot = suma(c);
+    if (M) {
+      const z = [1, 2, 3].filter(k => a[k]).sort((p, q) => a[q] - a[p])[0]; let mk = 0, mv = -1e9; for (let k = 1; k < 7; k++) if (c[k] && comp(k)) { const v = (pode(k, z) ? Math.min(a[z], 4) * 3 : 3) - val(k) + (c[k] > 1 ? .5 : 0) - ([1, 2, 3].some(q => q !== z && a[q] > 1 && k === q) ? 2 : 0); if (v > mv) { mv = v; mk = k; } }
+      if (M >= 3 && h >= 0 && !s.ult && this.ulti(s) && (h !== 1 || a[6] + M < 3)) return ['ultimo']; if (mk) return ['eq', mk]; const t = [1, 2, 3, 4].find(t => T[t]); if (t) return ['te', t]; if (h >= 0 && !s.ult && this.ulti(s) && h !== 1) return ['ultimo']; if (T[9] && a[6] + M < 3) return ['te', 9]; if (T[10]) return ['te', 10]; if (c[6]) return ['eq', 6]; if (T[6]) return ['te', 6]; if (T[9] || T[8]) return ['te', T[8] && s.dados.some((d, i) => i < 7 && d.e) ? 8 : T[9] ? 9 : 10]; return ['fuxir'];
+    }
+    const gr = s.dados.filter((d, i) => i < 7 && d.e).length, dr = s.dragOn || a[6] >= 3;
+    if (!s.dragOn && (!dr || tot > 3)) { if (a[4] && (c[4] || tot > 2 || tot && !dr)) { const k = c[4] && a[4] > 1 ? 4 : [6, 1, 2, 3, 4, 5].find(k => c[k] && comp(k) && (k < 5 || h === 2)); if (k) return ['eq', k]; } if (a[5] && tot && (a[5] > 1 || tot < 4) && gr + 1 >= a[5]) return ['eq', [6, 1, 2, 3, 4, 5].find(k => c[k])]; }
+    if (dr) { if (this.xunta(s, s.drag) >= this.precisa(s)) { const k = [1, 2, 3, 4, 6, 5].find(k => c[k] && this.como(s, k).some(z => z < 6 && !s.drag.includes(z))); if (k) return ['eq', k]; const t = [1, 2, 3, 4, 6].find(t => T[t] && this.como(s, FCLASE[t]).some(z => z < 6 && !s.drag.includes(z))); if (t) return ['te', t]; if (!s.ult && this.ulti(s)) return ['ultimo']; } if (T[5]) return ['te', 5]; if (h >= 0 && !s.ult && this.ulti(s) && [4, 6, 7].includes(h) && (me || h === 7)) return ['ultimo']; if (T[10]) return ['te', 10]; return ['fuxir']; }
+    const forza = tot + T[1] + T[2] + T[3] + T[4] - (a[6] === 2 ? 1.5 : a[6] * .4) + (c[5] ? .7 : 0); return s.nivel < 10 && forza >= 1.6 + s.nivel * .52 ? ['afondar'] : ['retirar'];
+  }
+};
+const suma0 = l => suma(l);
+
+export const XOGOS = [dezmil, iate, poker, dudo, mia, mino, buttonmen, knuckle, choque, cumes, churrasco, percebes, marciano, calab, furanchos, filas, qwinto, lock, craps, caixa, barco, medianoite, tresfora, x421, porco, dropdead, decatlon, escaravello, lcr, cthulhu, perinola, chin, chohan, bau, bobing];
 // modalidades dun mesmo xogo: comparten botón na portada e escóllense ao preparar a partida
 dezmil.vars = wimpout.vars = ['dezmil', 'wimpout'];
-export const TODOS = [...XOGOS, wimpout];
+iate.vars = xenerala.vars = ['iate', 'xenerala'];
+craps.vars = murcia.vars = guirg.vars = ['craps', 'murcia', 'guirg'];
+export const TODOS = [...XOGOS, wimpout, xenerala, murcia, guirg];
 TODOS.forEach(x => { if (!x.activos) x.activos = s => [s.quenda]; });
 export const xogo = id => TODOS.find(x => x.id === id);
 export const activos = (g, s) => s.fin || s.fase === 'agarda' ? [] : g.activos(s);
@@ -1209,6 +1453,7 @@ export const activos = (g, s) => s.fin || s.fase === 'agarda' ? [] : g.activos(s
 export function limpa(g, s, j) {
   const o = JSON.parse(JSON.stringify(s));
   if (o.maos && g.id === 'dudo' && !o.rev) o.maos = o.maos.map((m, q) => q === j ? m : null);
+  if (g.id === 'mino' && !o.fin) { o.maos = o.maos.map((m, q) => q === j ? m : null); if (o.fase === 'apostas') o.ap = o.ap.map((p, q) => q === j ? p : null); }
   if (o.tapa && !(g.id === 'mia' && o.fase === 'anuncio' && j === o.quenda)) o.dados.forEach(d => d.v = 0);
   return o;
 }
