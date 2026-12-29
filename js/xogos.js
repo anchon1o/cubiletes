@@ -1206,14 +1206,14 @@ export const caraMino = (t, v) => { const c = MINO[t].c[v - 1]; return c === 'F'
 export function ganaBaza(m) { // m: [{j,t,v}] en orde de tirada → índice de quen leva a baza
   const x = m.map(q => caraMino(q.t, q.v)), ult = k => x.lastIndexOf(k), M = x.includes('M'), G = x.includes('G'), S = x.includes('S');
   if (M || G || S) return S && M || !M && !G ? ult('S') : M ? ult('M') : ult('G');
-  const mx = Math.max(...x); return mx ? ult(mx) : x.length - 1;
+  const mx = Math.max(...x); return mx ? ult(mx) : 0;
 }
 const mino = {
   id: 'mino', min: 3, max: 6, nd: 6, uni: 'pts', oculto: true, ops: {},
   novo(n) { const s = Object.assign(base(n, n), { roldas: n < 5 ? 8 : n === 5 ? 7 : 6, tir: { n: 0, idx: [], j: 0 } }); this.reparte(s); return s; },
   reparte(s) {
     const b = MINO.flatMap((q, t) => Array(q.n).fill(t)); for (let i = b.length; i > 1;) { const j = rnd(i--); [b[i], b[j]] = [b[j], b[i]]; }
-    s.maos = s.puntos.map(() => b.splice(0, s.rolda).sort()); s.ap = Array(s.n).fill(null); s.baz = Array(s.n).fill(0); s.bon = Array(s.n).fill(0); s.dif = null; s.baza = 0; s.abre = (s.rolda - 1) % s.n; s.quenda = s.abre;
+    s.maos = s.puntos.map(() => b.splice(0, s.rolda).sort()); s.ap = Array(s.n).fill(null); s.baz = Array(s.n).fill(0); s.bon = Array(s.n).fill(0); s.dif = null; s.baza = 0; 
     s.pend = [...Array(s.n).keys()]; s.fase = 'apostas'; this.limpaMesa(s); di(s, 'm_mnap', { n: s.rolda });
   },
   limpaMesa(s) { s.mesa = []; s.pao = -1; s.esc = -1; const n = s.n, pf = n > 4 ? 3 : n; s.dados = Array.from({ length: n }, (_, i) => { const f = Math.floor(i / pf), e = Math.min(pf, n - f * pf); return { v: 0, g: 0, tipo: 'z6', fx: [(i % pf - (e - 1) / 2) * 1.55, n > 4 ? -1.7 + f * 2 : -.6] }; }); s.voan = [0]; },
@@ -1232,7 +1232,7 @@ const mino = {
       const c = caraMino(t, s.dados[i].v);
       if (s.mesa.length < s.n) { s.quenda = (j + 1) % s.n; this.unica(s); return di(s, c === 0 ? 'm_mnband' : +c ? 'm_mntira' : 'm_mnfig', { j, n: c, c: 'mv' + c }); }
       const k = ganaBaza(s.mesa), g = s.mesa[k], X = s.mesa.map(q => caraMino(q.t, q.v)); s.baz[g.j]++; s.leva = k; s.dados[k].g = 2;
-      if (!X.includes(0)) { if (X[k] === 'S' && X.includes('M')) s.bon[g.j] += 50; if (X[k] === 'M') s.bon[g.j] += 30 * X.filter(q => q === 'G').length; }
+      if (X[k] === 'S' && X.includes('M')) s.bon[g.j] += 50; if (X[k] === 'M') s.bon[g.j] += 30 * X.filter(q => q === 'G').length;
       s.quenda = g.j; di(s, 'm_mnleva', { j: g.j }); return agarda(s, 2400, 'baza');
     }
     if (a === 'seguir') {
@@ -1440,7 +1440,150 @@ const calab = {
 };
 const suma0 = l => suma(l);
 
-export const XOGOS = [dezmil, iate, poker, dudo, mia, mino, buttonmen, knuckle, choque, cumes, churrasco, percebes, marciano, calab, furanchos, filas, qwinto, lock, craps, caixa, barco, medianoite, tresfora, x421, porco, dropdead, decatlon, escaravello, lcr, cthulhu, perinola, chin, chohan, bau, bobing];
+
+/* ---------- Bunco: seis roldas, a cada unha o seu número ---------- */
+const bunco = {
+  id: 'bunco', min: 2, max: 8, nd: 3, uni: 'roldas', ops: { ata: [21, 11] },
+  novo(n, o) { return Object.assign(base(n, 3), { ata: o.ata, roldas: 6, pr: Array(n).fill(0), acu: Array(n).fill(0), abre: 0 }); },
+  ctl: s => [TIRAR(3)],
+  facer(s, a) {
+    const j = s.quenda;
+    if (a === 'tirar' && s.fase === 'tirar') {
+      s.dados = novosDados(3); tira(s, [0, 1, 2]); const v = vals(s), r = s.rolda, k = v.filter(x => x === r).length, n = k === 3 ? 21 : v[0] === v[1] && v[1] === v[2] ? 5 : k;
+      s.dados.forEach(d => { if (n && (k ? d.v === r : 1)) d.g = 2; }); s.pr[j] += n; s.acu[j] += n; s.tiro = n ? 1 : 0; if (k === 3) s.colle = 1; di(s, k === 3 ? 'm_bunco' : n === 5 ? 'm_minibunco' : n ? 'm_suma' : 'm_nada', { j, n });
+      if (k === 3 || s.pr[j] >= s.ata) return agarda(s, 2000, 'rolda'); if (!n) agarda(s, 1100, 'outro'); return;
+    }
+    if (a === 'seguir') {
+      s.tiro = 0; if (s.segue === 'outro') { s.quenda = (j + 1) % s.n; s.fase = 'tirar'; return di(s, 'm_quenda', { j: s.quenda }); }
+      if (s.segue === 'rolda') { s.puntos[j]++; di(s, 'm_bugana', { j, n: s.rolda }); return agarda(s, 2000, 'nova'); }
+      if (s.rolda >= 6) { fin(s); const m = Math.max(...s.gan.map(q => s.acu[q])); s.gan = s.gan.filter(q => s.acu[q] === m); s.orde.sort((p, q) => s.puntos[q] - s.puntos[p] || s.acu[q] - s.acu[p]); return; }
+      s.rolda++; s.pr = s.pr.map(() => 0); s.quenda = (j + 1) % s.n; s.fase = 'tirar'; di(s, 'm_burolda', { n: s.rolda, j: s.quenda });
+    }
+  },
+  bot: () => ['tirar']
+};
+
+/* ---------- Centenario (Ohio, Martinetti): do 1 ao 12 e volta ---------- */
+export const alcanza = (v, n, reusa) => reusa ? [1, 2, 3, 4, 5, 6, 7].some(m => v.reduce((a, x, i) => a + (m >> i & 1 ? x : 0), 0) === n) : null;
+export function camiño(v, pos, reusa) { // casas feitas: 0-23; a casa k pide o número k+1 na ida e 23-k na volta
+  const pide = k => k < 12 ? k + 1 : 23 - k; let p = pos;
+  if (reusa) { while (p < 23 && alcanza(v, pide(p), 1)) p++; return p; }
+  const f = (d, q) => { if (q >= 23) return q; let m = q; for (let k = 1; k < 1 << d.length; k++) if (d.reduce((a, x, i) => a + (k >> i & 1 ? x : 0), 0) === pide(q)) m = Math.max(m, f(d.filter((_, i) => !(k >> i & 1)), q + 1)); return m; }; return f(v, pos);
+}
+const cento = {
+  id: 'cento', min: 1, max: 6, nd: 3, uni: 'casas', ops: { reusa: [1, 0], extra: [0, 1] },
+  novo(n, o) { return Object.assign(base(n, 3), { reusa: o.reusa, extra: o.extra }); },
+  ctl: s => [{ t: 'info', k: 'i_cento', p: { n: s.puntos[s.quenda] < 12 ? s.puntos[s.quenda] + 1 : 23 - s.puntos[s.quenda] } }, TIRAR(3)],
+  facer(s, a) {
+    const j = s.quenda;
+    if (a === 'tirar' && s.fase === 'tirar') { tira(s, [0, 1, 2]); const p = camiño(vals(s), s.puntos[j], s.reusa), n = p - s.puntos[j]; s.puntos[j] = p; di(s, n ? 'm_cento' : 'm_centonon', { j, n }); if (n > 2) s.colle = 1; return agarda(s, n ? 1700 : 1200, p >= 23 ? 'fin' : n && s.extra ? 'outra' : 'outro'); }
+    if (a === 'seguir') { if (s.segue === 'fin') return fin(s); if (s.segue === 'outra') { s.fase = 'tirar'; return di(s, 'm_outravez', { j }); } pasa(s); }
+  },
+  bot: () => ['tirar']
+};
+
+/* ---------- Can't Stop Express: parellas e quinto dado ---------- */
+export const VEX = [0, 0, 100, 70, 60, 50, 40, 30, 40, 50, 60, 70, 100];
+export const ptsEx = (n, k) => !k ? 0 : k < 5 ? -200 : (Math.min(k, 10) - 5) * VEX[n];
+const PA = [240, 40, 10];
+const expres = {
+  id: 'expres', min: 1, max: 6, nd: 5, uni: 'pts', ops: {},
+  novo(n) { return Object.assign(base(n, 5), { m: Array.from({ length: n }, () => Array(13).fill(0)), q: Array.from({ length: n }, () => []), qn: Array.from({ length: n }, () => []), esc: Array(n).fill(0), fora: Array(n).fill(false), pend: [] }); },
+  activos: s => s.fase === 'escoller' ? s.pend : [s.quenda],
+  quintos(s, j) { const v = [...new Set(vals(s))].sort(), Q = s.q[j], n = v.filter(x => !Q.includes(x)), u = v.filter(x => Q.includes(x)); return Q.length < 3 ? n.length ? n : u : u.length ? u : v; },
+  parellas(s, q) { const v = vals(s); v.splice(v.indexOf(q), 1); const r = [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2]].map(([a, b, c, d]) => [v[a] + v[b], v[c] + v[d]].sort((x, y) => x - y)); return r.filter((x, i) => r.findIndex(y => y[0] === x[0] && y[1] === x[1]) === i); },
+  ctl(s, j) {
+    if (s.fase === 'tirar') return [TIRAR(5)]; const e = s.esc[j], livre = s.q[j].length === 3 && !vals(s).some(x => s.q[j].includes(x));
+    if (!e) { const l = this.quintos(s, j); return [{ t: 'info', k: livre ? 'i_exlivre' : 'i_exquinto' }, { t: 'opcs', a: 'quinto', que: 'num', m: l.length, l: l.map(x => ({ x })) }]; }
+    const p = this.parellas(s, e); return [{ t: 'info', k: 'i_exparellas', p: { n: e } }, { t: 'opcs', a: 'parellas', que: 'num', m: p.length, l: p.map((x, i) => ({ x: i, l: x.join(' + ') })) }, BTN('volver5', 'cambiar')];
+  },
+  facer(s, a, x, j) {
+    if (a === 'tirar' && s.fase === 'tirar') { tira(s, [0, 1, 2, 3, 4]); s.fase = 'escoller'; s.pend = [...Array(s.n).keys()].filter(q => !s.fora[q]); s.esc = s.esc.map(() => 0); return di(s, 'm_exanota'); }
+    if (s.fase === 'escoller' && s.pend.includes(j)) {
+      if (a === 'quinto' && !s.esc[j] && this.quintos(s, j).includes(x)) { s.esc[j] = x; return; } if (a === 'volver5') { s.esc[j] = 0; return; }
+      if (a === 'parellas' && s.esc[j]) {
+        const p = this.parellas(s, s.esc[j])[x]; if (!p) return; const e = s.esc[j], Q = s.q[j]; p.forEach(n => s.m[j][n]++); let i = Q.indexOf(e); if (i < 0 && Q.length < 3) { Q.push(e); s.qn[j].push(0); i = Q.length - 1; } if (i >= 0 && ++s.qn[j][i] >= 8) s.fora[j] = true;
+        s.puntos[j] = s.m[j].reduce((t, k, n) => t + ptsEx(n, k), 0); s.pend = s.pend.filter(q => q !== j); if (!s.pend.length) { di(s, s.fora[j] ? 'm_exacaba' : 'm_exfeito', { j }); agarda(s, 1100); } return;
+      }
+    }
+    if (a === 'seguir') { if (s.fora.every(Boolean)) return fin(s); s.quenda = seguinte(s); s.rolda++; s.fase = 'tirar'; di(s, 'm_quenda', { j: s.quenda }); }
+  },
+  bot(s, j) {
+    if (s.fase === 'tirar') return ['tirar']; const M = s.m[j], ini = [0, 0, 1.7, 1.4, 1.1, .75, .45, .4, .45, .75, 1.1, 1.4, 1.7], pot = (n, k) => k >= 5 ? ptsEx(n, k) + PA[2] : k ? -PA[0] * ini[n] + k * PA[1] : 0;
+    const val = p => { const c = {}; p.forEach(n => { c[n] = (c[n] || 0) + 1; }); return Object.keys(c).reduce((t, n) => t + pot(+n, M[n] + c[n]) - pot(+n, M[n]), 0); }, nota = q => Math.max(...this.parellas(s, q).map(val)) - (s.q[j].includes(q) ? s.qn[j][s.q[j].indexOf(q)] * 3 : 0);
+    if (!s.esc[j]) { const l = this.quintos(s, j).map(q => [q, nota(q) + Math.random() * 30]).sort((a, b) => b[1] - a[1]); return ['quinto', l[0][0]]; } const p = this.parellas(s, s.esc[j]), v = p.map(z => val(z) + Math.random() * 30); return ['parellas', v.indexOf(Math.max(...v))];
+  }
+};
+
+/* ---------- Roll For It! ----------
+   Número de cartas e puntos do orixinal; as combinacións concretas son nosas */
+const RFI = ['11', '33', '55', '24', '26', '46', ...['111', '222', '333', '444', '555', '666', '123', '345', '456', '135', '246', '234'], ...['2222', '4444', '6666', '1155', '3344', '5566', '1234', '3456'], ...['123456', '112233', '445566', '333666']].map(x => ({ c: [...x].map(Number), p: { 2: 2, 3: 5, 4: 10, 6: 15 }[x.length] }));
+const rfi = {
+  id: 'rfi', min: 2, max: 6, nd: 6, uni: 'pts', ops: { meta: [40, 25] },
+  novo(n, o) { const s = Object.assign(base(n, 6), { meta: o.meta, mazo: [], car: [], gañ: null }); for (let i = 0; i < (n > 4 ? 4 : 3); i++) s.car.push(this.nova(s)); return s; },
+  nova(s) { if (!s.mazo.length) { s.mazo = RFI.map((_, i) => i).filter(i => !s.car.some(c => c.i === i)); for (let i = s.mazo.length; i > 1;) { const j = rnd(i--); [s.mazo[i], s.mazo[j]] = [s.mazo[j], s.mazo[i]]; } } const i = s.mazo.pop(); return { i, c: RFI[i].c, p: RFI[i].p, d: Array.from({ length: s.n }, () => []) }; },
+  postos: (s, j) => suma(s.car.map(c => c.d[j].length)),
+  falta(c, j) { const f = c.c.slice(); c.d[j].forEach(v => f.splice(f.indexOf(v), 1)); return f; },
+  casan(s, k) { const f = this.falta(s.car[k], s.quenda), r = []; s.dados.forEach((d, i) => { if (!d.v || d.g) return; const q = f.indexOf(d.v); if (q >= 0) { f.splice(q, 1); r.push(i); } }); return r; },
+  ctl(s) {
+    const j = s.quenda, p = this.postos(s, j);
+    if (s.fase === 'tirar') return [Object.assign(TIRAR(6 - p, 'tirar_n'), { off: p === 6 }), ...(p ? [BTN('recoller', 'rf_recoller')] : [])];
+    const l = s.car.map((_, k) => this.casan(s, k).length ? k : -1).filter(k => k >= 0); return [{ t: 'cartas', l }, { t: 'info', k: l.length ? 'i_rfi' : 'i_rfinon' }, BTN('pasar', 'pasar', {}, { pri: !l.length })];
+  },
+  facer(s, a, x) {
+    const j = s.quenda;
+    if (s.fase === 'tirar') {
+      if (a === 'recoller') { s.car.forEach(c => { c.d[j] = []; }); return di(s, 'm_rfrecolle', { j }); }
+      if (a === 'tirar') { const n = 6 - this.postos(s, j); if (!n) return; s.dados = novosDados(6); tira(s, Array.from({ length: n }, (_, i) => i)); s.fase = 'colocar'; const h = s.car.some((_, k) => this.casan(s, k).length); di(s, h ? 'm_rfcasa' : 'm_nada', { j }); if (!h) agarda(s, 1300, 'outro'); } return;
+    }
+    if (a === 'carta' && s.fase === 'colocar') {
+      const c = s.car[x], l = c ? this.casan(s, x) : []; if (!l.length) return; l.forEach(i => { c.d[j].push(s.dados[i].v); s.dados[i].v = 0; });
+      if (c.d[j].length === c.c.length) { s.puntos[j] += c.p; s.colle = 1; s.gañ = x; di(s, 'm_rfgana', { j, n: c.p }); return agarda(s, 1700, 'carta'); }
+      if (!s.car.some((_, k) => this.casan(s, k).length)) { di(s, 'm_rfpon', { j }); agarda(s, 900, 'outro'); } return;
+    }
+    if (a === 'pasar' && s.fase === 'colocar') return this.outro(s);
+    if (a === 'seguir') {
+      if (s.segue === 'carta') { s.car[s.gañ] = this.nova(s); s.gañ = null; if (s.puntos[j] >= s.meta) return fin(s); if (s.car.some((_, k) => this.casan(s, k).length)) { s.fase = 'colocar'; return di(s, 'm_rfcasa', { j }); } }
+      this.outro(s);
+    }
+  },
+  outro(s) { s.dados = novosDados(6); s.quenda = (s.quenda + 1) % s.n; if (!s.quenda) s.rolda++; s.fase = 'tirar'; di(s, 'm_quenda', { j: s.quenda }); },
+  bot(s) {
+    const j = s.quenda; if (s.fase === 'tirar') { const p = this.postos(s, j), n = 6 - p; if (p && s.car.every((c, k) => { const f = this.falta(c, j); return f.length > n || s.car.some((_, q) => q !== k && 0); })) return ['recoller']; return n ? ['tirar'] : ['recoller']; }
+    let b = -1, bv = 0; const livres = s.dados.filter(d => d.v).length; s.car.forEach((c, k) => { const l = this.casan(s, k).length; if (!l) return; const f = this.falta(c, j).length, r = f - l; let v = r ? c.p * (.28 ** r) * (c.d[j].length ? 1.6 : 1) : c.p * 3; if (r > livres - l) v = 0; if (r && s.puntos[j] + c.p >= s.meta) v *= 1.4; if (v > bv) { bv = v; b = k; } });
+    return b >= 0 && (bv > .22 || livres > 4) ? ['carta', b] : ['pasar'];
+  }
+};
+
+/* ---------- EinStein würfelt nicht! ----------
+   casa: null ou j*6 + (número-1); a persoa 0 vai de arriba-esquerda a abaixo-dereita e a 1 ao revés */
+const einst = {
+  id: 'einst', min: 2, max: 2, nd: 1, uni: 'roldas', ops: { vitorias: [3, 1, 2] },
+  novo(n, o) { const s = Object.assign(base(2, 1), { meta: o.vitorias, abre: 0 }); this.monta(s); return s; },
+  monta(s) { const T = Array(25).fill(null), Z = [0, 1, 2, 5, 6, 10]; [0, 1].forEach(j => { const n = [0, 1, 2, 3, 4, 5]; for (let i = 6; i > 1;) { const k = rnd(i--); [n[i], n[k]] = [n[k], n[i]]; } Z.forEach((c, i) => { T[j ? 24 - c : c] = j * 6 + n[i]; }); }); s.tab = T; s.sel = -1; s.ult = null; s.dados = novosDados(1); s.quenda = s.abre; s.fase = 'tirar'; },
+  pezas: (T, j) => { const r = {}; T.forEach((q, c) => { if (q !== null && Math.floor(q / 6) === j) r[q % 6 + 1] = c; }); return r; },
+  poden(T, j, v) { const P = this.pezas(T, j); if (P[v] !== undefined) return [P[v]]; const r = []; for (let k = v - 1; k; k--) if (P[k] !== undefined) { r.push(P[k]); break; } for (let k = v + 1; k < 7; k++) if (P[k] !== undefined) { r.push(P[k]); break; } return r; },
+  destinos(c, j) { const x = c % 5, y = Math.floor(c / 5), d = j ? -1 : 1, r = []; [[d, 0], [0, d], [d, d]].forEach(([a, b]) => { const X = x + a, Y = y + b; if (X >= 0 && X < 5 && Y >= 0 && Y < 5) r.push(Y * 5 + X); }); return r; },
+  gana(T, j) { const m = T[j ? 0 : 24]; return m !== null && Math.floor(m / 6) === j || !T.some(q => q !== null && Math.floor(q / 6) !== j); },
+  ctl(s) { return s.fase === 'tirar' ? [TIRAR(1)] : [{ t: 'einst', l: this.poden(s.tab, s.quenda, s.dados[0].v), d: s.sel >= 0 ? this.destinos(s.sel, s.quenda) : [] }, { t: 'info', k: s.sel < 0 ? 'i_eiescolle' : 'i_eimove' }]; },
+  facer(s, a, x) {
+    const j = s.quenda;
+    if (a === 'tirar' && s.fase === 'tirar') { tira(s, [0]); s.fase = 'mover'; const l = this.poden(s.tab, j, s.dados[0].v); s.sel = l.length === 1 ? l[0] : -1; return di(s, 'm_einum', { j, n: s.dados[0].v }); }
+    if (a === 'casa' && s.fase === 'mover') {
+      const l = this.poden(s.tab, j, s.dados[0].v); if (Array.isArray(x)) { if (!l.includes(x[0])) return; s.sel = x[0]; x = x[1]; }
+      if (x === s.sel) { if (l.length > 1) s.sel = -1; return; } if (s.sel < 0) { if (l.includes(x)) s.sel = x; return; } if (!this.destinos(s.sel, j).includes(x)) { if (l.includes(x)) s.sel = x; return; }
+      const m = s.tab[x]; s.tab[x] = s.tab[s.sel]; s.tab[s.sel] = null; s.ult = x; s.sel = -1; if (this.gana(s.tab, j)) { s.puntos[j]++; s.colle = 1; di(s, 'm_eigana', { j }); return agarda(s, 2600, 'rolda'); } di(s, m === null ? 'm_eimove' : 'm_eicome', { j }); return agarda(s, 750, 'outro');
+    }
+    if (a === 'seguir') { if (s.segue === 'outro') { s.quenda = 1 - j; s.fase = 'tirar'; return di(s, 'm_quenda', { j: s.quenda }); } if (s.puntos[j] >= s.meta) return fin(s); s.rolda++; s.abre = 1 - s.abre; this.monta(s); di(s, 'm_quenda', { j: s.quenda }); }
+  },
+  dist(T, j) { const L = c => { const x = c % 5, y = Math.floor(c / 5); return j ? Math.max(x, y) : 4 - Math.min(x, y); }; let t = 0; for (let v = 1; v < 7; v++) { const l = this.poden(T, j, v); if (!l.length) return 9; t += Math.min(...l.map(L)); } return t / 6; },
+  bot(s) {
+    if (s.fase === 'tirar') return ['tirar']; const j = s.quenda, r = 1 - j, mov = (T, q, v) => this.poden(T, q, v).flatMap(c => this.destinos(c, q).map(d => { const N = T.slice(); N[d] = N[c]; N[c] = null; return [c, d, N]; }));
+    let b = null, bv = -1e9; mov(s.tab, j, s.dados[0].v).forEach(([c, d, N]) => { let v; if (this.gana(N, j)) v = 1e6; else { v = 0; for (let w = 1; w < 7; w++) { let p = 1e9; mov(N, r, w).forEach(([, , Q]) => { p = Math.min(p, this.gana(Q, r) ? -30 : this.dist(Q, r) - this.dist(Q, j)); }); v += p; } } if (v > bv) { bv = v; b = [c, d]; } }); return ['casa', b];
+  }
+};
+
+export const XOGOS = [dezmil, iate, poker, dudo, mia, mino, buttonmen, knuckle, choque, cumes, churrasco, percebes, marciano, calab, furanchos, rfi, filas, qwinto, lock, expres, einst, craps, caixa, barco, medianoite, tresfora, x421, porco, dropdead, bunco, cento, decatlon, escaravello, lcr, cthulhu, perinola, chin, chohan, bau, bobing];
 // modalidades dun mesmo xogo: comparten botón na portada e escóllense ao preparar a partida
 dezmil.vars = wimpout.vars = ['dezmil', 'wimpout'];
 iate.vars = xenerala.vars = ['iate', 'xenerala'];
