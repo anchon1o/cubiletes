@@ -1,6 +1,6 @@
 # Cubiletes
 
-Vinte e catro xogos de dados do mundo, con dados 3D. Web estática: non hai que compilar nada, chega con subir a carpeta a GitHub e conectala a Vercel.
+Corenta xogos de dados do mundo, con dados 3D. Web estática: non hai que compilar nada, chega con subir a carpeta a GitHub e conectala a Vercel.
 
 - `js/xogos.js`: regras e bots (engadir un xogo = engadir un obxecto aquí e a súa ficha en `js/textos.js`)
 - `js/dados3d.js`: escena, física e as seis estéticas (bloque `PELES`)
