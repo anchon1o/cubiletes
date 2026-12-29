@@ -47,12 +47,14 @@ const MESAS = {
     for (let i = 0; i < 24; i++) { const a = Math.PI + i * Math.PI / 23, R = (i % 2 ? 4.4 : 5.6) * U; g.fillStyle = G; g.beginPath(); g.arc(c + Math.cos(a) * R, y0 + Math.sin(a) * R, i % 2 ? 6 : 11, 0, 7); g.fill(); }
     g.fillStyle = '#081f22'; g.fillRect(0, y0, w, w); g.fillStyle = G; g.fillRect(0, y0, w, 8); g.fillRect(0, y0 + 18, w, 3); g.fillRect(0, y0 + 1.62 * U, w, 4);
   },
-  pixel(g, w) {
-    g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, w, w); const c = w / 2, q = U * .5; g.fillStyle = '#7f7f7f';
-    for (let y = -24; y < 24; y++) for (let x = -24; x < 24; x++) if ((x & 3) === 0 && (y & 3) === 0) g.fillRect(c + x * q, c + y * q, q * .5, q * .5);
-    g.strokeStyle = '#3c3c3c'; g.lineWidth = 14; g.strokeRect(c - 3.6 * U, c - 3.5 * U, 7.2 * U, 6 * U);
-  }
+  pixel(g, w) { g.fillStyle = '#fff'; g.fillRect(0, 0, w, w); } // a pintura en remuíño faina REMUIÑO, no sombreador
 };
+
+// Píxel: pintura que xira devagar en tres tintas planas; recibe a sombra dos dados coma calquera mesa
+const REMUIÑO = `
+  vec2 p=vec2(vMapUv.x-.5,.5-vMapUv.y)*24.-vec2(0.,-.6);float r=length(p),a=atan(p.y,p.x)+2.6*exp(-r*.24)+tR*.05;p=r*vec2(cos(a),sin(a))*.62;
+  for(int i=0;i<4;i++){float k=float(i);p+=.62*sin(p.yx*(1.05+k*.22)+vec2(tR*.16+k*1.7,k*2.3-tR*.13));}
+  float v=sin(p.x*.95+p.y*.5),b=sin(p.y*1.1-p.x*.35+1.);vec3 q=v>.42?vec3(.52,.052,.05):b>.3?vec3(.026,.15,.27):vec3(.017,.058,.1);diffuseColor.rgb*=q;`;
 
 /* ---------- ESTILO: unha ficha por estética ---------- */
 export const PELES = {
@@ -61,7 +63,7 @@ export const PELES = {
   taberna: { modo: 2, fondo: '#1a0d06', dado: '#e9d8b4', punto: '#2a160b', as: '#7c1d12', aceso: '#ffb648', cub: '#6b3a1c', cinta: '#c99a4b', luz: [-4, 7, 1], corLuz: '#ffc98a', sol: 3.4, amb: .5, env: .5, rug: .48, rugMesa: .72 },
   casino: { modo: 2, fondo: '#06301f', dado: '#c4101f', punto: '#ffffff', as: '#ffffff', aceso: '#ffe27a', cub: '#1d1a1c', cinta: '#d8b45c', luz: [-4, 9, 2], sol: 3, amb: .7, env: 1.1, rug: .07, clear: 1, rugMesa: .97, brillo: '#5a0008' },
   deco: { modo: 2, fondo: '#081f22', dado: '#0c0d10', punto: '#ffd77a', as: '#ffd77a', aceso: '#fff0b8', cub: '#0f1012', cinta: '#d9b25f', luz: [-5, 9, 1], sol: 3.2, amb: .9, env: 1.5, rug: .16, clear: 1, rugMesa: .35, metalPunto: 1, fio: '#d9b25f', gFio: .022 },
-  pixel: { modo: 4, fondo: '#8bac0f', dado: '#ffffff', punto: '#000000', as: '#000000', aceso: '#000000', fio: '#000000', gFio: .09, cub: '#555555', cinta: '#ffffff', luz: [-6, 9, 3], sol: 2.2, amb: 1.1, toon: 2 }
+  pixel: { modo: 4, fondo: '#22323f', dado: '#fbf3dd', punto: '#27303d', as: '#ee3f38', aceso: '#ffc533', fio: '#10171f', gFio: .075, cub: '#2f8be0', cinta: '#ffb02e', luz: [-6, 9, 3], sol: 2.4, amb: 1.2, toon: 2 }
 };
 
 /* ---------- caras ---------- */
@@ -70,7 +72,7 @@ const COR = ['#d42f38', '#e0a912', '#2f9150', '#2a74bd', '#e8701e', '#7d4bb0'], 
 function forma(g, X, Y, r, i) { g.beginPath(); if (i === 1) { g.moveTo(X, Y - r * 1.25); g.lineTo(X + r * 1.25, Y + r); g.lineTo(X - r * 1.25, Y + r); g.closePath(); } else if (i === 2) g.rect(X - r, Y - r, r * 2, r * 2); else if (i === 3) { g.moveTo(X, Y - r * 1.4); g.lineTo(X + r * 1.4, Y); g.lineTo(X, Y + r * 1.4); g.lineTo(X - r * 1.4, Y); g.closePath(); } else g.arc(X, Y, r, 0, 7); g.fill(); }
 // cara dun dado que non é cubo: polígono con número (ou símbolo) no centro; nos de 4, un número en cada vértice
 function pintaPoli(g, w, c, tipo, et, P0, id) {
-  const n = lados(tipo), b = /b$/.test(tipo), P = b ? { dado: id === 'casino' ? '#f5ecd6' : id === 'deco' ? '#d9b25f' : id === 'vineta' ? '#11161c' : id === 'taberna' ? '#4a2514' : P0.punto, punto: id === 'casino' ? '#a50e1a' : id === 'deco' ? '#0c0d10' : id === 'taberna' ? '#f0dcb4' : P0.dado } : tipo === 'cth' ? { dado: id === 'pixel' || id === 'noir' ? '#000000' : '#12352b', punto: id === 'pixel' || id === 'noir' ? '#ffffff' : '#c6f05a' } : P0;
+  const n = lados(tipo), b = /b$/.test(tipo), P = b ? { dado: id === 'casino' ? '#f5ecd6' : id === 'deco' ? '#d9b25f' : id === 'vineta' ? '#11161c' : id === 'taberna' ? '#4a2514' : P0.punto, punto: id === 'casino' ? '#a50e1a' : id === 'deco' ? '#0c0d10' : id === 'taberna' ? '#f0dcb4' : P0.dado } : tipo === 'cth' ? { dado: id === 'noir' ? '#000000' : '#12352b', punto: id === 'noir' ? '#ffffff' : '#c6f05a' } : P0;
   g.fillStyle = P.dado; g.fillRect(0, 0, w, w); const pt = c.uv.map(([x, y]) => [x * w, (1 - y) * w]); g.beginPath(); pt.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); g.strokeStyle = P.punto; g.globalAlpha = id === 'noir' || id === 'pixel' || id === 'vineta' ? 1 : .4; g.lineWidth = w * .035; g.stroke(); g.globalAlpha = 1; g.fillStyle = g.strokeStyle = P.punto;
   const fam = id === 'pixel' ? '"Jersey 10"' : id === 'noir' ? '"Big Shoulders Display"' : '"Abril Fatface"', num = (q, x, y, t) => { if (id === 'pixel') t *= 1.3; g.font = `900 ${w * t}px ${fam}, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const m = g.measureText(q), h = m.actualBoundingBoxAscent; g.fillText(q, x, y + h / 2); if (n > 8 && (q === 6 || q === 9)) g.fillRect(x - w * t * .24, y + h / 2 + w * .025, w * t * .48, w * .028); };
   if (tipo === 'cth') { const k = simbCth(et); g.save(); g.translate(w * .235, w * .235); g.scale(w * .0053, w * .0053); pintaCth(g, k, P); g.restore(); return; }
@@ -83,19 +85,19 @@ function pintaCth(g, k, P) { const S = CTH[k]; g.lineCap = g.lineJoin = 'round';
 export const CORZ = ['#8c1a26', '#23764a', '#2368ad', '#d42f38', '#d99e08', '#7d4bb0', '#7f858f'];
 const NUMZ = { 3: [5, 5, 6, 6, 7, 7], 4: [3, 3, 4, 4, 5, 5], 5: [1, 1, 2, 2, 3, 3], 6: [0, 0, 0, 1, 1, 7] };
 function pintaZ(g, w, v, k, id, relevo, mask) {
-  const mono = id === 'pixel', esp = k < 3 || k === 11, fondo = relevo ? '#fff' : mask ? '#000' : k === 10 ? id === 'noir' || mono ? '#ffffff' : '#f4ead0' : k === 11 ? '#15161a' : mono ? (esp ? '#000000' : '#ffffff') : CORZ[k], tinta = relevo ? '#000' : mask ? '#000' : k === 10 || mono && !esp ? '#15161a' : '#ffffff';
+  const fondo = relevo ? '#fff' : mask ? '#000' : k === 10 ? id === 'noir' ? '#ffffff' : '#f4ead0' : k === 11 ? '#15161a' : CORZ[k], tinta = relevo ? '#000' : mask ? '#000' : k === 10 ? '#15161a' : '#ffffff';
   g.fillStyle = fondo; g.fillRect(0, 0, w, w); g.fillStyle = tinta; const fig = (q, x, y, e) => { const S = FIG[q]; g.save(); g.translate(w * x, w * y); g.scale(w * e / 100, w * e / 100); g.fillStyle = k === 11 && v === 6 && !relevo && !mask ? '#ff4b3e' : tinta; g.fill(new Path2D(S.d)); g.fillStyle = relevo ? '#666' : fondo; g.fill(new Path2D(S.o)); if (S.x) { g.fillStyle = tinta; g.fill(new Path2D(S.x)); } g.restore(); };
   if (k > 9) return fig((k === 10 ? 'p' : 'm') + v, .15, .15, .7); if (k < 3) return v < 5 ? fig(['mino', 'grifo', 'serea'][k], .13, .13, .74) : fig('bandeira', .2, .18, .62);
-  const n = NUMZ[k][v - 1]; if (!n) fig('bandeira', .24, .12, .52); else { g.font = `900 ${w * .74}px ${mono ? '"Jersey 10"' : id === 'noir' ? '"Big Shoulders Display"' : '"Abril Fatface"'}, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const m = g.measureText(n); g.fillText(n, w / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, w * .4 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); }
+  const n = NUMZ[k][v - 1]; if (!n) fig('bandeira', .24, .12, .52); else { g.font = `900 ${w * .74}px ${id === 'pixel' ? '"Jersey 10"' : id === 'noir' ? '"Big Shoulders Display"' : '"Abril Fatface"'}, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const m = g.measureText(n); g.fillText(n, w / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, w * .4 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); }
   forma(g, w / 2, w * .83, w * .055, [0, 1, 3, 2][k - 3]);
 }
 function pintaCara(g, w, v, tipo, P0, id, relevo) {
   if (tipo[0] === 'y') return pintaCara(g, w, (v - 1) % 4 + 1, 'cor' + tipo[1], P0, id, relevo); if (tipo[0] === 'z') return pintaZ(g, w, v, +tipo.slice(1), id, relevo, P0.mask);
-  if (tipo === 'alien' && !P0.mask && !relevo) P0 = { ...P0, dado: id === 'pixel' ? '#000000' : '#14171c', punto: '#ffffff', as: id === 'pixel' ? '#ffffff' : '#ff4b3e', raio: id === 'pixel' || id === 'noir' ? '#ffffff' : '#a5e85c' };
+  if (tipo === 'alien' && !P0.mask && !relevo) P0 = { ...P0, dado: '#14171c', punto: '#ffffff', as: '#ff4b3e', raio: id === 'noir' ? '#ffffff' : '#a5e85c' };
   if (tipo === 'sol' || tipo === 'wsol') { if (!P0.mask && !relevo) P0 = { ...P0, dado: id === 'casino' ? '#f5ecd6' : id === 'deco' ? '#d9b25f' : id === 'vineta' ? '#11161c' : P0.punto, punto: id === 'casino' ? '#a50e1a' : id === 'deco' ? '#0c0d10' : P0.dado, as: id === 'casino' ? '#a50e1a' : id === 'deco' ? '#0c0d10' : P0.dado }; if (v === 3) { // sol comodín
-    g.fillStyle = relevo ? '#fff' : P0.dado; g.fillRect(0, 0, w, w); g.fillStyle = relevo ? '#000' : id === 'pixel' ? P0.punto : id === 'casino' ? '#c4101f' : id === 'deco' ? '#0c0d10' : '#ffb52e'; g.beginPath();
+    g.fillStyle = relevo ? '#fff' : P0.dado; g.fillRect(0, 0, w, w); g.fillStyle = relevo ? '#000' : id === 'casino' ? '#c4101f' : id === 'deco' ? '#0c0d10' : '#ffb52e'; g.beginPath();
     for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, R = w * (i % 2 ? .25 : i % 4 ? .34 : .43); g.lineTo(w / 2 + Math.sin(a) * R, w / 2 - Math.cos(a) * R); } g.fill(); g.fillStyle = relevo ? '#666' : P0.dado; g.beginPath(); g.arc(w / 2, w / 2, w * .175, 0, 7); g.arc(w / 2, w / 2, w * .13, 0, 7, true); g.fill(); return; } tipo = tipo === 'sol' ? 'num' : 'wimp'; }
-  const ci = /^(cor|mar)/.test(tipo) ? +tipo[3] : -1, mono = id === 'pixel', P = ci < 0 || P0.mask ? P0 : { ...P0, dado: mono ? (tipo[0] === 'm' ? ['#ffffff', '#ffffff', '#5c5c5c'][ci] : '#ffffff') : tipo[0] === 'c' ? COR[ci] : MAR[ci], punto: mono ? (tipo === 'mar2' ? '#ffffff' : '#000000') : '#ffffff', as: '#ffffff' };
+  const ci = /^(cor|mar)/.test(tipo) ? +tipo[3] : -1, P = ci < 0 || P0.mask ? P0 : { ...P0, dado: tipo[0] === 'c' ? COR[ci] : MAR[ci], punto: '#ffffff', as: '#ffffff' };
   if (ci >= 0) {
     g.fillStyle = relevo ? '#fff' : P.dado; g.fillRect(0, 0, w, w); g.fillStyle = relevo ? '#000' : P.punto;
     if (tipo[0] === 'c') { for (const [x, y] of PTS[v]) forma(g, w / 2 + x * w * .235, w / 2 + y * w * .235, w * (v === 1 ? .125 : .088), CI[ci]); return; }
@@ -147,10 +149,10 @@ function pintaCara(g, w, v, tipo, P0, id, relevo) {
   }
   g.save();
   if (tipo === 'poker') { // dado de póker español: A K Q J, oito puntos vermellos e sete negros
-    const cor = ['', '#14110f', '#d01822', '#1f4fa8', '#1d7a3e', '#d01822', '#14110f'][v], mono = id === 'pixel' || id === 'noir'; g.fillStyle = relevo ? '#000' : mono && v !== 2 ? '#000' : id === 'pixel' ? '#000' : cor;
+    const cor = ['', '#14110f', '#d01822', '#1f4fa8', '#1d7a3e', '#d01822', '#14110f'][v], mono = id === 'noir'; g.fillStyle = relevo ? '#000' : mono && v !== 2 ? '#000' : cor;
     if (v < 3) {
       const c = v === 1 ? [[-1, -1], [1, -1], [-1, 0], [0, 0], [1, 0], [-1, 1], [1, 1]] : [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]], r = w * .092;
-      for (const [x, y] of c) { const X = w / 2 + x * w * .27, Y = w / 2 + y * w * .27; if (id === 'pixel') { g.fillRect(X - r, Y - r, r * 2, r * 2); if (v === 2 && !relevo) { g.fillStyle = '#fff'; g.fillRect(X - r * .45, Y - r * .45, r * .9, r * .9); g.fillStyle = '#000'; } } else { g.beginPath(); g.arc(X, Y, r, 0, 7); g.fill(); } }
+      for (const [x, y] of c) { const X = w / 2 + x * w * .27, Y = w / 2 + y * w * .27; if (id === 'pixel') g.fillRect(X - r, Y - r, r * 2, r * 2); else { g.beginPath(); g.arc(X, Y, r, 0, 7); g.fill(); } }
     } else { g.font = `900 ${w * .78}px ${id === 'pixel' ? '"Jersey 10"' : id === 'noir' ? '"Big Shoulders Display"' : '"Abril Fatface"'}, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const m = g.measureText(PK[v]); g.fillText(PK[v], w / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, w / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); }
   } else {
     const S = SIMB.bau[v], plano = ['taberna', 'vineta'].includes(id); g.translate(w * .14, w * .14); g.scale(w * .0072, w * .0072); g.fillStyle = relevo ? '#000' : plano ? S.c : P.punto;
@@ -203,7 +205,7 @@ export function simula(n, forza, xa = [], tipos = []) {
 /* ---------- escena ---------- */
 export class Mesa3D {
   constructor(canvas, sons) {
-    this.sons = sons || {}; this.canvas = canvas; this.dados = []; this.cubs = []; this.tipo = 'num'; this.enerxia = 0; this.anim = null; this.cubEst = 'fora'; this.fc = {};
+    this.sons = sons || {}; this.canvas = canvas; this.dados = []; this.cubs = []; this.tipo = 'num'; this.enerxia = 0; this.tR = { value: 8 }; this.quieto = matchMedia('(prefers-reduced-motion: reduce)'); this.anim = null; this.cubEst = 'fora'; this.fc = {};
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.e = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(30, 1, .1, 120);
     this.sol = new THREE.DirectionalLight('#fff', 3); this.sol.castShadow = true; this.sol.shadow.mapSize.set(2048, 2048); Object.assign(this.sol.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 30 }); this.sol.shadow.bias = -.0006; this.sol.shadow.normalBias = .02;
@@ -219,15 +221,15 @@ export class Mesa3D {
         if(m<1.5){float a=max(fwidth(l),.004);float g=smoothstep(.05-a,.05+a,l)*.16+smoothstep(.34-a,.34+a,l)*.84;float mx=max(c.r,max(c.g,c.b)),mn=min(c.r,min(c.g,c.b));float r=smoothstep(1.7,2.6,c.r/max(max(c.g,c.b),.004))*smoothstep(.02,.05,c.r);float k=smoothstep(.62,.72,(mx-mn)/max(mx,.004))*smoothstep(.02,.05,mx);vec3 q2=srgb(c/max(mx,.004)*.78);c=mix(vec3(g*.985,g*.97,g*.93),mix(q2,vec3(.88,.03,.08),r),max(k,r));}
         else if(m<2.5){c=srgb(aces(c*.92));c*=1.-dot(d,d)*.75;}
         else if(m<3.5){c=srgb(min(c,1.));}
-        else{l=sqrt(l);c=l<.2?vec3(.059,.22,.059):l<.5?vec3(.19,.384,.19):l<.86?vec3(.545,.675,.06):vec3(.79,.86,.46);}
+        else{c=srgb(min(c,1.));c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.12);c*=1.-step(.5,fract(u.y*px.y))*.09;c*=1.-dot(d,d)*.7;}
         gl_FragColor=vec4(c,1.);}` });
     this.eP = new THREE.Scene(); const tri = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.pos); tri.frustumCulled = false; this.eP.add(tri); this.cP = new THREE.Camera();
     this.reloxo = performance.now(); this.t = 0; this.pel('noir'); this.axusta(); new ResizeObserver(() => this.axusta()).observe(canvas);
     const bucle = () => { requestAnimationFrame(bucle); if (document.hidden || this.parado) return; const n = performance.now(), dt = Math.min(.05, (n - this.reloxo) / 1000); if (this.repouso > 40 && n - this.reloxo < 60) return; this.reloxo = n; this.paso(dt); this.pinta(); }; bucle();
   }
   axusta() {
-    const w = this.canvas.clientWidth || 300, h = this.canvas.clientHeight || 300, d = this.P.modo === 4 ? Math.min(1, 210 / Math.min(w, h)) : Math.min(2, devicePixelRatio || 1), W = Math.round(w * d), H = Math.round(h * d);
-    this.r.setPixelRatio(1); this.r.setSize(this.P.modo === 4 ? w : W, this.P.modo === 4 ? h : H, false); this.rt.setSize(W, H); this.rt.texture.minFilter = this.rt.texture.magFilter = this.P.modo === 4 ? THREE.NearestFilter : THREE.LinearFilter; this.pos.uniforms.px.value.set(W, H);
+    const w = this.canvas.clientWidth || 300, h = this.canvas.clientHeight || 300, pr = devicePixelRatio || 1, d = this.P.modo === 4 ? pr / Math.max(2, Math.round(Math.min(w, h) * pr / 270)) : Math.min(2, devicePixelRatio || 1), W = Math.round(w * d), H = Math.round(h * d);
+    this.r.setPixelRatio(1); this.r.setSize(this.P.modo === 4 ? W * 2 : W, this.P.modo === 4 ? H * 2 : H, false); this.rt.setSize(W, H); this.rt.texture.minFilter = this.rt.texture.magFilter = this.P.modo === 4 ? THREE.NearestFilter : THREE.LinearFilter; this.pos.uniforms.px.value.set(W, H);
     const c = this.cam; c.aspect = w / h; c.updateProjectionMatrix(); const dir = V(0, Math.sin(1.08), Math.cos(1.08)), K = this.cadro || CADRO, al = V(0, 0, (K.z0 + K.z1) / 2); let a = 6, b = 60;
     for (let i = 0; i < 24; i++) { const m = (a + b) / 2; c.position.copy(al).addScaledVector(dir, m); c.lookAt(al); c.updateMatrixWorld(); let dentro = true; for (const x of [-K.x, K.x]) for (const z of [K.z0, K.z1]) { const p = V(x, z === K.z0 ? .8 : .3, z).project(c); if (Math.abs(p.x) > .985 || Math.abs(p.y) > .985) dentro = false; } dentro ? b = m : a = m; }
     c.position.copy(al).addScaledVector(dir, b); c.lookAt(al); c.updateMatrixWorld(); this.repouso = 0;
@@ -242,6 +244,7 @@ export class Mesa3D {
     this.e.environment = P.toon ? null : this.env; 
     const t = new THREE.CanvasTexture(lenzo(MESAS[id])); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = t.wrapT = id === 'taberna' ? THREE.MirroredRepeatWrapping : THREE.ClampToEdgeWrapping;
     this.chan.material = P.modo === 1 ? new THREE.MeshLambertMaterial({ map: t }) : P.toon ? new THREE.MeshLambertMaterial({ map: t }) : new THREE.MeshStandardMaterial({ map: t, roughness: P.rugMesa, metalness: 0 });
+    if (P.modo === 4) this.chan.material.onBeforeCompile = h => { h.uniforms.tR = this.tR; h.fragmentShader = 'uniform float tR;\n' + h.fragmentShader.replace('#include <map_fragment>', REMUIÑO); };
     this.e.traverse(o => { if (o.material && 'envMapIntensity' in o.material) o.material.envMapIntensity = P.env; }); this.chan.material.envMapIntensity = (P.env || 1) * .4;
     this.fioM = { n: P.fio && new THREE.MeshBasicMaterial({ color: P.fio, side: THREE.BackSide }), a: new THREE.MeshBasicMaterial({ color: P.aceso, side: THREE.BackSide }) };
     this.pintaCubilete(this.cub); this.cubs.forEach(c => { this.pintaCubilete(c.cub); c.ds.forEach(d => this.viste(d)); }); this.dados.forEach(d => this.viste(d)); this.axusta();
@@ -327,7 +330,7 @@ export class Mesa3D {
   toca(x, y) { const r = this.canvas.getBoundingClientRect(), rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2), this.cam); let m = -1, md = 1e9; this.dados.forEach((d, i) => { if (d.voa || !d.escO) return; const s = new THREE.Sphere(d.p, LADO * .78), h = rc.ray.intersectSphere(s, V(0, 0, 0)); if (h) { const D = rc.ray.distanceToPoint(d.p); if (D < md) { md = D; m = i; } } }); return m; }
   /* --- bucle --- */
   paso(dt) {
-    this.t += dt; const k = 1 - Math.exp(-11 * dt), A = this.anim; let mov = 0;
+    this.t += dt; if (!this.quieto.matches) this.tR.value += dt; const k = 1 - Math.exp(-11 * dt), A = this.anim; let mov = 0;
     if (A) {
       A.t += dt * 1.06; mov = 1; while (A.g < A.golpes.length && A.golpes[A.g][0] <= A.t) { const [, f, dd] = A.golpes[A.g++]; this.sons.golpe && this.sons.golpe(f, dd); }
       const x = Math.max(0, Math.min(A.fr.length - 1.001, A.t * 100)), i = Math.floor(x), f = x - i, a = A.fr[i], b = A.fr[i + 1] || a, qa = new THREE.Quaternion(), qb = new THREE.Quaternion();

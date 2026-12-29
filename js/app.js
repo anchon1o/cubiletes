@@ -21,7 +21,7 @@ const HEROI = { x: 3.6, z0: -4, z1: 4.3 };
 let P = null, V = null, R = null, ocupado = false, epoca = 0, sel = {}; // P partida (anfitrión) · V vista actual · R rede
 function mostra(id) { for (const x of ['inicio', 'prep', 'partida', 'folla2']) $('#' + x).hidden = x !== id; }
 function ponPel(id) { document.documentElement.dataset.pel = id; $('meta[name=theme-color]').content = PELES[id].fondo; M.pel(id); garda.pon('pel', id); pintaPeles(); etiquetas(); axustaLetra(); }
-function pintaPeles() { $('#peles').innerHTML = Object.entries(PELES).map(([id, p]) => `<button data-p="${id}" aria-pressed="${id === M.id}" style="background:${p.fondo};color:${{ noir: '#fff', vineta: '#ffc23a', taberna: '#ffb648', casino: '#fbf4dc', deco: '#d9b25f', pixel: '#0f380f' }[id]};border-color:${{ noir: '#fff', pixel: '#0f380f' }[id] || 'transparent'}">${t('p_' + id)}</button>`).join(''); }
+function pintaPeles() { $('#peles').innerHTML = Object.entries(PELES).map(([id, p]) => `<button data-p="${id}" aria-pressed="${id === M.id}" style="background:${id === 'pixel' ? '#2478b8' : p.fondo};color:${{ noir: '#fff', vineta: '#ffc23a', taberna: '#ffb648', casino: '#fbf4dc', deco: '#d9b25f', pixel: '#fff8e6' }[id]};border-color:${{ noir: '#fff' }[id] || 'transparent'}">${t('p_' + id)}</button>`).join(''); }
 $('#peles').onclick = e => { const b = e.target.closest('button'); if (b) { son.espertar(); ponPel(b.dataset.p); tiraHeroi(); } };
 function pintaInicio() {
   document.documentElement.lang = lingua(); $('#bunir').textContent = t('unirse'); $('#bson').innerHTML = son.silencio() ? UI.mudo : UI.son; $('#bson').setAttribute('aria-label', t('son'));
