@@ -56,6 +56,8 @@ const REMUIÑO = `
   for(int i=0;i<4;i++){float k=float(i);p+=.62*sin(p.yx*(1.05+k*.22)+vec2(tR*.16+k*1.7,k*2.3-tR*.13));}
   float v=sin(p.x*.95+p.y*.5),b=sin(p.y*1.1-p.x*.35+1.);vec3 q=v>.42?vec3(.52,.052,.05):b>.3?vec3(.026,.15,.27):vec3(.017,.058,.1);diffuseColor.rgb*=q;`;
 
+const GORDO = x => x.replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a=0.;'), gordo = m => { m.onBeforeCompile = h => { h.fragmentShader = GORDO(h.fragmentShader); }; m.customProgramCacheKey = () => 'gordo'; return m; };
+
 /* ---------- ESTILO: unha ficha por estética ---------- */
 export const PELES = {
   noir: { modo: 1, fondo: '#000', dado: '#f4f4f4', punto: '#050505', as: '#e01020', aceso: '#ff1626', fio: '#ffffff', gFio: .035, cub: '#c9c9c9', cinta: '#e01020', luz: [-4.5, 8, -5], sol: 3.1, amb: .16, toon: 1 },
@@ -213,27 +215,45 @@ export class Mesa3D {
     this.chan = new THREE.Mesh(new THREE.PlaneGeometry(90, 90)); this.chan.rotation.x = -Math.PI / 2; this.chan.receiveShadow = true; const uv = this.chan.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) - .5) * 90 / 24 + .5, (uv.getY(i) - .5) * 90 / 24 + .5); this.e.add(this.chan);
     this.geo = new RoundedBoxGeometry(LADO, LADO, LADO, 5, .16); this.geoFio = new RoundedBoxGeometry(LADO, LADO, LADO, 3, .16);
     this.cub = this.novoCubilete(); this.cub.visible = false; this.e.add(this.cub);
-    this.rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: 4 });
-    this.pos = new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: null }, m: { value: 0 }, px: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `
-      varying vec2 u;uniform sampler2D t;uniform float m;uniform vec2 px;
+    this.rt = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, samples: 4 }); this.rt2 = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); // rt2: mesa e cubilete, co píxel o dobre de gordo ca os dados
+    this.pos = new THREE.ShaderMaterial({ depthTest: false, uniforms: { t: { value: null }, t2: { value: null }, m: { value: 0 }, px: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `
+      varying vec2 u;uniform sampler2D t,t2;uniform float m;uniform vec2 px;
       vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);} vec3 srgb(vec3 c){return mix(c*12.92,1.055*pow(max(c,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,c));}
-      void main(){vec2 q=u; if(m>3.5)q=(floor(u*px)+.5)/px; vec3 c=texture2D(t,q).rgb;float l=dot(c,vec3(.3,.59,.11));vec2 d=u-.5;
+      void main(){vec2 q=u; if(m>3.5)q=(floor(u*px)+.5)/px; vec4 f=texture2D(t,q);vec3 c=f.rgb; if(m>3.5&&f.a<.5){vec4 g=texture2D(t2,(floor(u*px*.5)+.5)/(px*.5));if(g.a<.5)c=g.rgb;}float l=dot(c,vec3(.3,.59,.11));vec2 d=u-.5;
         if(m<1.5){float a=max(fwidth(l),.004);float g=smoothstep(.05-a,.05+a,l)*.16+smoothstep(.34-a,.34+a,l)*.84;float mx=max(c.r,max(c.g,c.b)),mn=min(c.r,min(c.g,c.b));float r=smoothstep(1.7,2.6,c.r/max(max(c.g,c.b),.004))*smoothstep(.02,.05,c.r);float k=smoothstep(.62,.72,(mx-mn)/max(mx,.004))*smoothstep(.02,.05,mx);vec3 q2=srgb(c/max(mx,.004)*.78);c=mix(vec3(g*.985,g*.97,g*.93),mix(q2,vec3(.88,.03,.08),r),max(k,r));}
         else if(m<2.5){c=srgb(aces(c*.92));c*=1.-dot(d,d)*.75;}
         else if(m<3.5){c=srgb(min(c,1.));}
-        else{c=srgb(min(c,1.));c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.12);c*=1.-step(.5,fract(u.y*px.y))*.09;c*=1.-dot(d,d)*.7;}
+        else{c=srgb(min(c,1.));c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.12);}
         gl_FragColor=vec4(c,1.);}` });
     this.eP = new THREE.Scene(); const tri = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.pos); tri.frustumCulled = false; this.eP.add(tri); this.cP = new THREE.Camera();
     this.reloxo = performance.now(); this.t = 0; this.pel('noir'); this.axusta(); new ResizeObserver(() => this.axusta()).observe(canvas);
     const bucle = () => { requestAnimationFrame(bucle); if (document.hidden || this.parado) return; const n = performance.now(), dt = Math.min(.05, (n - this.reloxo) / 1000); if (this.repouso > 40 && n - this.reloxo < 60) return; this.reloxo = n; this.paso(dt); this.pinta(); }; bucle();
   }
   axusta() {
-    const w = this.canvas.clientWidth || 300, h = this.canvas.clientHeight || 300, pr = devicePixelRatio || 1, d = this.P.modo === 4 ? pr / Math.max(2, Math.round(Math.min(w, h) * pr / 270)) : Math.min(2, devicePixelRatio || 1), W = Math.round(w * d), H = Math.round(h * d);
-    this.r.setPixelRatio(1); this.r.setSize(this.P.modo === 4 ? W * 2 : W, this.P.modo === 4 ? H * 2 : H, false); this.rt.setSize(W, H); this.rt.texture.minFilter = this.rt.texture.magFilter = this.P.modo === 4 ? THREE.NearestFilter : THREE.LinearFilter; this.pos.uniforms.px.value.set(W, H);
-    const c = this.cam; c.aspect = w / h; c.updateProjectionMatrix(); const dir = V(0, Math.sin(1.08), Math.cos(1.08)), K = this.cadro || CADRO, al = V(0, 0, (K.z0 + K.z1) / 2); let a = 6, b = 60;
-    for (let i = 0; i < 24; i++) { const m = (a + b) / 2; c.position.copy(al).addScaledVector(dir, m); c.lookAt(al); c.updateMatrixWorld(); let dentro = true; for (const x of [-K.x, K.x]) for (const z of [K.z0, K.z1]) { const p = V(x, z === K.z0 ? .8 : .3, z).project(c); if (Math.abs(p.x) > .985 || Math.abs(p.y) > .985) dentro = false; } dentro ? b = m : a = m; }
-    c.position.copy(al).addScaledVector(dir, b); c.lookAt(al); c.updateMatrixWorld(); this.repouso = 0;
+    const w = this.canvas.clientWidth || 300, h = this.canvas.clientHeight || 300, px4 = this.P.modo === 4, pr = devicePixelRatio || 1, d = px4 ? pr / Math.max(2, Math.round(Math.min(w, h) * pr / 190)) : Math.min(2, pr), W = px4 ? 2 * Math.round(w * d / 2) : Math.round(w * d), H = px4 ? 2 * Math.round(h * d / 2) : Math.round(h * d);
+    if (this.rt.samples !== (px4 ? 0 : 4)) { this.rt.dispose(); this.rt.samples = px4 ? 0 : 4; } // en Píxel non se suaviza nada
+    this.r.setPixelRatio(1); this.r.setSize(W, H, false); this.rt.setSize(W, H); this.rt2.setSize(px4 ? W / 2 : 8, px4 ? H / 2 : 8); this.rt.texture.minFilter = this.rt.texture.magFilter = px4 ? THREE.NearestFilter : THREE.LinearFilter; this.pos.uniforms.px.value.set(W, H);
+    this.vista = null; this.enfoca(true); this.repouso = 0;
   }
+  // cadro K que ten que caber enteiro na parte libre da zona (this.marxe = alto que tapa o cartel)
+  encaixa(K, w, hh) {
+    const c = this.cam; c.clearViewOffset(); c.aspect = w / hh; c.updateProjectionMatrix(); const dir = V(0, Math.sin(1.08), Math.cos(1.08)), xm = K.xm || 0, al = V(xm, 0, (K.z0 + K.z1) / 2); let a = 3, b = 70;
+    for (let i = 0; i < 24; i++) { const m = (a + b) / 2; c.position.copy(al).addScaledVector(dir, m); c.lookAt(al); c.updateMatrixWorld(); let dentro = true; for (const x of [xm - K.x, xm + K.x]) for (const z of [K.z0, K.z1]) { const p = V(x, z === K.z0 ? K.y || 1.1 : .3, z).project(c); if (Math.abs(p.x) > .985 || Math.abs(p.y) > .985) dentro = false; } dentro ? b = m : a = m; }
+    return [al.x, al.z, b, this.marxe || 0];
+  }
+  enfoca(xa) { // ao parar, a cámara achégase aos dados; mentres se tira, vese toda a mesa
+    const w = this.canvas.clientWidth || 300, h = this.canvas.clientHeight || 300, hh = Math.max(60, h - (this.marxe || 0)), B = this.cadro || CADRO; let K = B;
+    if (this.achega && !this.anim && !this.cub.visible && !this.cubs.length) {
+      const L = this.dados.filter(d => d.escO && d.op); if (L.length) {
+        let x0 = 9, x1 = -9, z0 = 9, z1 = -9; L.forEach(d => { x0 = Math.min(x0, d.op.x); x1 = Math.max(x1, d.op.x); z0 = Math.min(z0, d.op.z); z1 = Math.max(z1, d.op.z); });
+        const mz = (z0 + z1) / 2, fz = Math.max(1.5, (z1 - z0) / 2 + .8); K = { xm: (x0 + x1) / 2, x: Math.max(1.9, (x1 - x0) / 2 + .85), z0: mz - fz, z1: mz + fz };
+      }
+    }
+    if (this.achega && this.cubs.length && !this.cub.visible) { const X = this.cubs.map(c => c.P.x), Z = this.cubs.map(c => c.P.z), a = Math.min(...X), b = Math.max(...X), es = this.cubs[0].es; K = { xm: (a + b) / 2, x: (b - a) / 2 + 1.5, z0: Math.min(...Z) - 1.4 * es - .2, z1: Math.max(...Z) + 1.9, y: 2.6 * es }; }
+    const k = [w, h, hh, K.xm || 0, K.x, K.z0, K.z1, K.y || 0].map(v => v.toFixed(2)).join(); if (k !== this.kCam || !this.meta) { this.kCam = k; this.meta = this.encaixa(K, w, hh); if (!xa && this.vista) this.meta[2] = Math.min(this.meta[2], 70); } if (xa || !this.vista) this.vista = this.meta.slice();
+    this.ollo(w, h);
+  }
+  ollo(w, h) { const c = this.cam, [x, z, b, m] = this.vista, al = V(x, 0, z), hh = Math.max(60, h - m); c.position.copy(al).addScaledVector(V(0, Math.sin(1.08), Math.cos(1.08)), b); c.lookAt(al); c.setViewOffset(w, hh, 0, hh - h, w, h); c.updateMatrixWorld(); }
   material(cor, o = {}) {
     const P = this.P; if (P.toon) { if (!this.rampla || this.rampla.n !== P.toon) { const d = P.toon === 1 ? [40, 255] : P.toon === 2 ? [70, 170, 255] : [95, 175, 255]; const t = new THREE.DataTexture(new Uint8Array(d.flatMap(x => [x, x, x, 255])), d.length, 1); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; this.rampla = t; t.n = P.toon; } return new THREE.MeshToonMaterial({ color: cor, map: o.map || null, gradientMap: this.rampla, side: o.side || THREE.FrontSide }); }
     return new THREE.MeshPhysicalMaterial({ color: cor, map: o.map || null, bumpMap: o.bump || null, bumpScale: 2.2, roughness: o.rug ?? P.rug, metalness: o.metal || 0, metalnessMap: o.mm || null, clearcoat: o.clear ?? P.clear ?? 0, clearcoatRoughness: .08, emissive: o.brillo || '#000', side: o.side || THREE.FrontSide });
@@ -244,7 +264,7 @@ export class Mesa3D {
     this.e.environment = P.toon ? null : this.env; 
     const t = new THREE.CanvasTexture(lenzo(MESAS[id])); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = t.wrapT = id === 'taberna' ? THREE.MirroredRepeatWrapping : THREE.ClampToEdgeWrapping;
     this.chan.material = P.modo === 1 ? new THREE.MeshLambertMaterial({ map: t }) : P.toon ? new THREE.MeshLambertMaterial({ map: t }) : new THREE.MeshStandardMaterial({ map: t, roughness: P.rugMesa, metalness: 0 });
-    if (P.modo === 4) this.chan.material.onBeforeCompile = h => { h.uniforms.tR = this.tR; h.fragmentShader = 'uniform float tR;\n' + h.fragmentShader.replace('#include <map_fragment>', REMUIÑO); };
+    if (P.modo === 4) this.chan.material.onBeforeCompile = h => { h.uniforms.tR = this.tR; h.fragmentShader = 'uniform float tR;\n' + GORDO(h.fragmentShader.replace('#include <map_fragment>', REMUIÑO)); };
     this.e.traverse(o => { if (o.material && 'envMapIntensity' in o.material) o.material.envMapIntensity = P.env; }); this.chan.material.envMapIntensity = (P.env || 1) * .4;
     this.fioM = { n: P.fio && new THREE.MeshBasicMaterial({ color: P.fio, side: THREE.BackSide }), a: new THREE.MeshBasicMaterial({ color: P.aceso, side: THREE.BackSide }) };
     this.pintaCubilete(this.cub); this.cubs.forEach(c => { this.pintaCubilete(c.cub); c.ds.forEach(d => this.viste(d)); }); this.dados.forEach(d => this.viste(d)); this.axusta();
@@ -274,7 +294,7 @@ export class Mesa3D {
   pintaCubilete(g) {
     const P = this.P, D = { side: THREE.DoubleSide }; if (!P.toon && !this.coiro) { const r = sem(5), t = new THREE.CanvasTexture(lenzo((x, w) => { x.fillStyle = '#999'; x.fillRect(0, 0, w, w); for (let i = 0; i < 9000; i++) { x.fillStyle = r() < .5 ? 'rgba(0,0,0,.28)' : 'rgba(255,255,255,.2)'; x.beginPath(); x.ellipse(r() * w, r() * w, 1 + r() * 4, 1 + r() * 2.5, r() * 3, 0, 7); x.fill(); } }, 512)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 1.5); this.coiro = t; }
     g.corpo.material = this.material(P.cub, { ...D, rug: .55, clear: .12 }); if (!P.toon) { g.corpo.material.bumpMap = this.coiro; g.corpo.material.bumpScale = .7; }
-    g.cintas.forEach(b => b.material = this.material(P.cinta, { ...D, metal: 1, rug: .28, clear: 0 })); g.fioo.visible = !!P.fio && !!P.toon; if (g.fioo.visible) g.fioo.material = this.fioM.n;
+    g.cintas.forEach(b => b.material = this.material(P.cinta, { ...D, metal: 1, rug: .28, clear: 0 })); g.fioo.visible = !!P.fio && !!P.toon; if (g.fioo.visible) g.fioo.material = this.fioM.n; if (P.modo === 4) { gordo(g.corpo.material); g.cintas.forEach(b => gordo(b.material)); g.fioo.material = gordo(new THREE.MeshBasicMaterial({ color: P.fio, side: THREE.BackSide })); }
   }
   /* --- estado dos dados --- */
   estado(ds, tipo) { // ds: [{v,g}] ; v=0 → invisible
@@ -286,11 +306,11 @@ export class Mesa3D {
     } else if (this.porId || ds.length !== this.dados.length || ds.some((x, i) => tp(x) !== this.dados[i].tipo)) { this.porId = false; this.dados.forEach(d => this.e.remove(d.g)); this.tipo = tipo; this.dados = ds.map(x => { const d = this.novoDado(tp(x)); d.esc = d.escO = 0; this.e.add(d.g); return d; }); }
     const gard = ds.map((d, i) => d.g === 1 && d.v ? i : -1).filter(i => i >= 0); gard.sort((a, b) => (this.dados[a].orde || 1e9) - (this.dados[b].orde || 1e9));
     ds.forEach((x, i) => {
-      const d = this.dados[i]; d.fx = !!x.fx; if (d.voa) return; if (!x.v) { d.escO = 0; return; } d.escO = 1;
+      const d = this.dados[i]; d.fx = !!x.fx; if (d.voa) return; if (!x.v) { d.escO = 0; return; } d.escO = 1; if (this.ordena && !x.fx && d.sitio && x.g !== 1) d.auto = true; // zona baixa: ao parar, os dados póñense en fila
       if (d.v !== x.v || !d.vista) { this.pon(d, x.v, d.rq); d.vista = 1; if (!d.sitio) { d.sitio = 1; d.auto = true; d.novo = 1; } }
       if (x.fx) { d.rp.set(x.fx[0], d.mh, x.fx[1]); d.rq.copy(this.endereita(d)); if (d.novo) { d.novo = 0; d.p.copy(d.rp); d.q.copy(d.rq); } } else if (d.auto && (x.g !== 1 || d.novo)) { { const n = ds.length, pf = n > 8 ? 5 : n > 6 ? 4 : n, fl = Math.floor(i / pf), nf = Math.min(pf, n - fl * pf); d.rp.set((i % pf - (nf - 1) / 2) * 1.3 * (n > 5 ? .92 : 1), d.mh, n > 8 ? -2.2 + fl * 1.4 : n > 6 ? -1.3 + fl * 1.5 : -.4); d.rq.copy(this.endereita(d)); if (d.novo) { d.novo = 0; d.p.copy(d.rp); d.q.copy(d.rq); } } }
       const on = x.g === 2; if (on !== d.on) { d.on = on; this.fio(d); }
-      if (x.g === 1) { if (!d.orde) d.orde = this.cont = (this.cont || 0) + 1; const k = gard.indexOf(i); const eb = Math.min(1, 6.1 / gard.length); d.escO = eb; d.op = V((k - (gard.length - 1) / 2) * 1.21 * eb, d.mh * eb, BANDEXA); d.oq = this.endereita(d); }
+      if (x.g === 1) { if (!d.orde) d.orde = this.cont = (this.cont || 0) + 1; const k = gard.indexOf(i); const eb = Math.min(1, 6.1 / gard.length); d.escO = eb; d.op = V((k - (gard.length - 1) / 2) * 1.21 * eb, d.mh * eb, !this.ordena ? BANDEXA : ds.length > 8 ? 2.1 : ds.length > 6 ? 1.75 : 1.1); d.oq = this.endereita(d); }
       else { d.orde = 0; d.op = d.rp.clone(); if (on) d.op.y += .32; d.oq = on ? this.endereita(d) : d.rq; }
     }); this.repouso = 0;
   }
@@ -302,7 +322,7 @@ export class Mesa3D {
   repousa(si) { if (this.cubEst === 'axita' || this.cubEst === 'lanza') { if (si) return; } if (si) { this.cubEst = 'mesa'; this.cub.visible = true; this.cubDentro = true; } else if (this.cubEst === 'mesa' || this.cubEst === 'axita') { this.cubEst = 'vaise'; } this.repouso = 0; }
   lanzar(vs, idx, forza) { // → Promise ao parar
     this.enerxia = 0; this.cubEst = 'lanza'; this.cubT = 0; this.cub.visible = true; if (!this.cubDentro) { this.cub.position.set(0, 1.6, 4.4); this.cub.rotation.set(-.4, 0, 0); }
-    this.dados.forEach((d, i) => { if (d.fx && !idx.includes(i)) d.escO = 0; }); // os demais apártanse mentres rodan estes
+    this.dados.forEach((d, i) => { if (d.fx && !idx.includes(i)) d.escO = 0; else if (d.orde && d.op && !idx.includes(i)) d.op.z = BANDEXA; }); // os demais apártanse mentres rodan estes
     const { fr, golpes, dur } = simula(idx.length, forza, [], idx.map(i => this.dados[i].tipo)), fin = fr[fr.length - 1]; idx.forEach((i, k) => { const d = this.dados[i], f = fin[k]; d.voa = true; d.auto = false; d.vista = 1; d.sitio = 1; d.on = false; d.orde = 0; d.rp.set(f[0], d.mh, f[2]); d.rq.set(f[3], f[4], f[5], f[6]); d.escO = 0; this.pon(d, vs[k], d.rq); });
     return new Promise(res => { this.anim = { idx, fr, golpes, dur, t: -.17, g: 0, res }; });
   }
@@ -345,7 +365,8 @@ export class Mesa3D {
       else if (this.cubEst === 'vaise') { p = V(0, 1, 10); if (cb.position.z > 8.5) { cb.visible = false; this.cubEst = 'fora'; this.cubDentro = false; } } else if (this.cubEst === 'mesa') mov = cb.position.distanceTo(p) > .01 ? 1 : 0;
       const kk = 1 - Math.exp(-(this.cubEst === 'axita' ? 26 : 15) * dt); cb.position.lerp(p, kk); cb.rotation.x += (r[0] - cb.rotation.x) * kk; cb.rotation.z += (r[2] - cb.rotation.z) * kk;
     }
+    if (this.vista) { this.enfoca(); const f = 1 - Math.exp(-7 * dt); let q = 0; this.vista.forEach((v, i) => { const e = this.meta[i] - v; q = Math.max(q, Math.abs(e)); this.vista[i] += e * f; }); if (q > .01) mov = 1; }
     if (this.id === 'taberna') this.sol.intensity = this.P.sol * (1 + .05 * Math.sin(T * 7.3) + .035 * Math.sin(T * 13.1 + 2)); this.repouso = mov ? 0 : this.repouso + 1;
   }
-  pinta() { this.r.setRenderTarget(this.rt); this.r.render(this.e, this.cam); this.r.setRenderTarget(null); this.pos.uniforms.t.value = this.rt.texture; this.r.render(this.eP, this.cP); }
+  pinta() { this.r.setRenderTarget(this.rt); this.r.render(this.e, this.cam); if (this.P.modo === 4) { this.r.shadowMap.autoUpdate = false; this.r.setRenderTarget(this.rt2); this.r.render(this.e, this.cam); this.r.shadowMap.autoUpdate = true; this.pos.uniforms.t2.value = this.rt2.texture; } this.r.setRenderTarget(null); this.pos.uniforms.t.value = this.rt.texture; this.r.render(this.eP, this.cP); }
 }
