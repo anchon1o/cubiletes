@@ -1,4 +1,5 @@
 // Escena 3D: mesa, dados, cubilete e as seis estéticas. ESTILO de cada pel en PELES.
+import { OURO } from './xogos.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from '../lib/RoundedBoxGeometry.js';
 import * as C from '../lib/cannon-es.js';
@@ -87,8 +88,9 @@ function pintaCth(g, k, P) { const S = CTH[k]; g.lineCap = g.lineJoin = 'round';
 export const CORZ = ['#8c1a26', '#23764a', '#2368ad', '#d42f38', '#d99e08', '#7d4bb0', '#7f858f'];
 const NUMZ = { 3: [5, 5, 6, 6, 7, 7], 4: [3, 3, 4, 4, 5, 5], 5: [1, 1, 2, 2, 3, 3], 6: [0, 0, 0, 1, 1, 7] };
 function pintaZ(g, w, v, k, id, relevo, mask) {
-  const fondo = relevo ? '#fff' : mask ? '#000' : k === 10 ? id === 'noir' ? '#ffffff' : '#f4ead0' : k === 11 ? '#15161a' : CORZ[k], tinta = relevo ? '#000' : mask ? '#000' : k === 10 ? '#15161a' : '#ffffff';
+  const fondo = relevo ? '#fff' : mask ? '#000' : k === 10 || k > 19 && k < 30 ? id === 'noir' ? '#ffffff' : '#f4ead0' : k === 11 || k > 29 ? id === 'noir' || k < 12 ? '#15161a' : '#2b3038' : CORZ[k], tinta = relevo ? '#000' : mask ? '#000' : k === 10 || k > 19 && k < 30 ? '#15161a' : '#ffffff';
   g.fillStyle = fondo; g.fillRect(0, 0, w, w); g.fillStyle = tinta; const fig = (q, x, y, e) => { const S = FIG[q]; g.save(); g.translate(w * x, w * y); g.scale(w * e / 100, w * e / 100); g.fillStyle = k === 11 && v === 6 && !relevo && !mask ? '#ff4b3e' : tinta; g.fill(new Path2D(S.d)); g.fillStyle = relevo ? '#666' : fondo; g.fill(new Path2D(S.o)); if (S.x) { g.fillStyle = tinta; g.fill(new Path2D(S.x)); } g.restore(); };
+  if (k > 19) { if (OURO[k % 10].includes(v)) { const c = relevo ? '#999' : mask ? '#000' : '#d99e08', m = w * .075, L = w - 2 * m; g.fillStyle = c; for (let i = 0; i < 5; i++) { const p = m + i * L * .214, n = L * .144; g.fillRect(p, m, n, w * .07); g.fillRect(p, w - m - w * .07, n, w * .07); g.fillRect(m, p, w * .07, n); g.fillRect(w - m - w * .07, p, w * .07, n); } g.fillStyle = tinta; } return fig('or' + (v === 6 ? 1 : v), .2, .2, .6); }
   if (k > 9) return fig((k === 10 ? 'p' : 'm') + v, .15, .15, .7); if (k < 3) return v < 5 ? fig(['mino', 'grifo', 'serea'][k], .13, .13, .74) : fig('bandeira', .2, .18, .62);
   const n = NUMZ[k][v - 1]; if (!n) fig('bandeira', .24, .12, .52); else { g.font = `900 ${w * .74}px ${id === 'pixel' ? '"Jersey 10"' : id === 'noir' ? '"Big Shoulders Display"' : '"Abril Fatface"'}, Georgia, serif`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const m = g.measureText(n); g.fillText(n, w / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, w * .4 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); }
   forma(g, w / 2, w * .83, w * .055, [0, 1, 3, 2][k - 3]);
@@ -272,7 +274,7 @@ export class Mesa3D {
   caras(tipo) { // seis materiais, un por valor
     return this.fc[tipo] = this.fc[tipo] || [0, 1, 2, 3, 4, 5, 6].map(v => {
       if (!v) return null; const P = this.P, tx = (rel) => { const t = new THREE.CanvasTexture(lenzo((g, w) => pintaCara(g, w, v, tipo, P, this.id, rel), 256)); t.anisotropy = 4; if (!rel) t.colorSpace = THREE.SRGBColorSpace; return t; };
-      const m = this.material('#fff', { map: tx(false), bump: P.toon ? null : tx(true), brillo: /^(cor|mar|pok|sol|w|al|lcr|z|y)/.test(tipo) ? undefined : P.brillo }); if (P.metalPunto && !/^(poker|sol|w|al|lcr|z|y)/.test(tipo)) { const c = lenzo((g, w) => { pintaCara(g, w, v, tipo, { mask: 1, dado: '#000', punto: /^(cor|mar)/.test(tipo) ? '#000' : '#fff', as: '#fff' }, this.id === 'deco' ? 'deco' : '', false); }, 256); m.metalnessMap = new THREE.CanvasTexture(c); m.metalness = .55; m.envMapIntensity = P.env; } if (P.env) m.envMapIntensity = P.env; return m;
+      const m = this.material('#fff', { map: tx(false), bump: P.toon ? null : tx(true), brillo: /^(cor|mar|pok|sol|w|al|lcr|z|y)/.test(tipo) ? undefined : P.brillo }); if (/^z[23]/.test(tipo) && m.roughness !== undefined) { m.roughness = .8; if (m.clearcoat) m.clearcoat = .1; m.mate = 1; } if (P.metalPunto && !/^(poker|sol|w|al|lcr|z|y)/.test(tipo)) { const c = lenzo((g, w) => { pintaCara(g, w, v, tipo, { mask: 1, dado: '#000', punto: /^(cor|mar)/.test(tipo) ? '#000' : '#fff', as: '#fff' }, this.id === 'deco' ? 'deco' : '', false); }, 256); m.metalnessMap = new THREE.CanvasTexture(c); m.metalness = .55; m.envMapIntensity = P.env; } if (P.env) m.envMapIntensity = P.env; return m;
     });
   }
   carasPoli(d) { // un material por cara; gárdanse por etiqueta

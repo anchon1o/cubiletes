@@ -1583,7 +1583,142 @@ const einst = {
   }
 };
 
-export const XOGOS = [dezmil, iate, poker, dudo, mia, mino, buttonmen, knuckle, choque, cumes, churrasco, percebes, marciano, calab, furanchos, rfi, filas, qwinto, lock, expres, einst, craps, caixa, barco, medianoite, tresfora, x421, porco, dropdead, bunco, cento, decatlon, escaravello, lcr, cthulhu, perinola, chin, chohan, bau, bobing];
+/* ---------- Orlog: duelo con dados e favores dos deuses ----------
+   caras: 1 e 6 machado · 2 frecha · 3 casco · 4 escudo · 5 man. En cada dado dúas caras (nunca o machado) levan bordo de ouro
+   deuses: c custo de cada nivel · v valor · p prioridade · d despois de resolver os dados. Só a prioridade de Thor (6) está confirmada na fonte */
+export const OURO = [[2, 5], [4, 5], [2, 3], [3, 5], [3, 4], [2, 4]];
+export const DEUSES = [
+  { c: [4, 8, 12], v: [2, 5, 8], p: 6, d: 1 }, { c: [4, 7, 10], v: [2, 4, 6], p: 7, d: 1 }, { c: [6, 8, 10], v: [3, 4, 5], p: 7, d: 1 }, // 0 Thor · 1 Idun · 2 Odin
+  { c: [2, 4, 6], v: [2, 4, 6], p: 4 }, { c: [2, 3, 4], v: [2, 3, 6], p: 4 }, { c: [4, 7, 10], v: [1, 2, 3], p: 4 }, { c: [3, 6, 9], v: [1, 2, 3], p: 4 }, // 3 Vidar · 4 Ullr · 5 Heimdall · 6 Baldr
+  { c: [6, 10, 18], v: [1.5, 2, 3], p: 4 }, { c: [4, 6, 8], v: [2, 3, 4], p: 4 }, { c: [6, 12, 18], v: [1, 2, 3], p: 4 }, { c: [6, 10, 14], v: [1, 2, 3], p: 4 }, // 7 Brunhild · 8 Freyr · 9 Hel · 10 Skadi
+  { c: [4, 6, 8], v: [2, 3, 4], p: 3 }, { c: [2, 3, 4], v: [2, 3, 4], p: 2 }, { c: [3, 6, 9], v: [1, 2, 3], p: 2 }, { c: [2, 4, 6], v: [1, 2, 3], p: 2 }, // 11 Skuld · 12 Frigg · 13 Loki · 14 Freyja
+  { c: [3, 5, 7], v: [1, 2, 3], p: 4 }, { c: [4, 8, 12], v: [2, 3, 4], p: 4 }, { c: [10, 14, 18], v: [1, 2, 3], p: 1 }, { c: [3, 6, 9], v: [1, 2, 3], p: 1 }, { c: [4, 6, 8], v: [2, 3, 4], p: 3 } // 15 Mimir · 16 Bragi · 17 Var · 18 Thrymr · 19 Tyr
+];
+const caraO = v => v === 6 ? 0 : v - 1; // 0 machado · 1 frecha · 2 casco · 3 escudo · 4 man
+const orlog = {
+  id: 'orlog', min: 2, max: 2, nd: 6, uni: 'vidas', ops: { deuses: [0, 1] },
+  novo(n, o) {
+    const s = Object.assign(base(2, 6, 15), { fav: [0, 0], abre: rnd(2), deus: o.deuses ? [[], []] : [[0, 1, 2], [0, 1, 2]], ver: [null, null] }); this.parte(s); di(s, 'm_empeza', { j: s.abre });
+    if (o.deuses) { s.fase = 'elixir'; s.pend = [0, 1]; di(s, 'm_orelixe'); } return s;
+  },
+  activos: s => s.fase === 'elixir' ? s.pend : [s.quenda],
+  parte(s) { s.man = [0, 1].map(() => [0, 1, 2, 3, 4, 5].map(k => ({ k, v: 0, g: 0 }))); s.pas = 1; s.esc = [null, null]; s.b = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]; s.fl = [{}, {}]; s.cola = []; s.foco = ''; s.quenda = s.abre; this.carga(s); },
+  carga(s) { s.dados = s.man[s.quenda].map(d => ({ v: d.v, g: d.g, tipo: 'z' + (20 + 10 * s.quenda + d.k) })); s.voan = libres(s); s.fase = 'tirar'; },
+  dd: (s, j) => s.man[j].filter(d => d.v && d.g && !d.x),
+  caras(s, j, sen) { const c = [0, 0, 0, 0, 0]; this.dd(s, j).forEach(d => c[caraO(d.v)]++); return sen ? c : c.map((n, i) => Math.max(0, n + s.b[j][i])); },
+  ouros(s, j) { return this.dd(s, j).filter(d => OURO[d.k].includes(d.v)).length; },
+  podo(s, j, d, l) { const D = DEUSES[d], c = D.c[l]; return c <= s.fav[j] + (D.d ? this.ouros(s, j) + Math.min(this.caras(s, j)[4], s.fav[1 - j] + this.ouros(s, 1 - j)) : 0); },
+  ctl(s, j) {
+    const q = s.quenda;
+    if (s.fase === 'elixir') { const l = s.deus[j] || []; return [{ t: 'deuses', l }, { t: 'info', k: s.ver[j] === null ? 'i_orelixe' : 'od_' + s.ver[j], p: { v: s.ver[j] === null ? '' : DEUSES[s.ver[j]].v.map(x => s.ver[j] === 7 ? '×' + x : x).join('/') } }, BTN('chou', 'or_chou'), BTN('listo', 'or_listo', { n: l.length }, { pri: 1, off: l.length !== 3 })]; }
+    if (s.fase === 'tirar') return [TIRAR(libres(s).length, 'tirar_n')];
+    if (s.fase === 'gardar') { const n = vals(s, 2).length; return [{ t: 'dados', toc: libres(s).concat(s.dados.map((d, i) => d.g === 2 ? i : -1).filter(i => i >= 0)) }, { t: 'info', k: 'i_orgarda', p: { n: 3 - s.pas } }, BTN('gardar', n ? 'or_garda' : 'or_nada', { n }, { pri: 1 })]; }
+    if (s.fase === 'favor') return [{ t: 'favores', l: s.deus[q].map(d => ({ d, c: DEUSES[d].c.map((n, l) => [n, this.podo(s, q, d, l)]) })) }, BTN('sen', 'or_sen')];
+    if (s.fase === 'caras') return [{ t: 'orcaras', l: this.marcables(s), mk: s.mk, max: s.max }, { t: 'info', k: s.que === 13 ? 'i_orloki' : 'i_orfrigg', p: { n: s.max } }, BTN('feito', s.que === 13 ? 'or_botar' : 'or_repite', { n: s.mk.length }, { pri: 1 })];
+    if (s.fase === 'canto') { const m = Math.min(14, s.puntos[q] - 1); return [{ t: 'info', k: s.que === 2 ? 'i_orodin' : 'i_ortyr', p: { n: s.max } }, { t: 'opcs', a: 'canto', que: 'num', m: Math.min(8, m + 1), l: Array.from({ length: m + 1 }, (_, x) => ({ x })) }]; }
+    return [];
+  },
+  marcables(s) { const r = []; [0, 1].forEach(j => { if (s.que === 12 || j !== s.quenda) s.man[j].forEach((d, i) => { if (d.v && d.g && !d.x) r.push([j, i]); }); }); return r; },
+  garda(s) { const M = s.man[s.quenda]; s.dados.forEach((d, i) => { M[i].g = d.g || s.pas > 2 ? 1 : 0; M[i].v = M[i].g ? d.v : 0; }); },
+  segue(s) { // os dous tiran por turnos, ata tres veces cada un
+    for (;;) { if (s.quenda === s.abre) s.quenda = 1 - s.abre; else { s.quenda = s.abre; s.pas++; } if (s.pas > 3) { s.fase = 'favor'; s.quenda = s.abre; return di(s, 'm_orfavor', { j: s.quenda }); } if (s.man[s.quenda].some(d => !d.g)) break; }
+    this.carga(s); di(s, 'm_quenda', { j: s.quenda });
+  },
+  facer(s, a, x, jj) {
+    const j = s.quenda;
+    if (s.fase === 'elixir') {
+      const q = jj === undefined ? s.pend[0] : jj, l = s.deus[q]; if (!s.pend.includes(q)) return;
+      if (a === 'deus' && DEUSES[x]) { s.ver[q] = x; if (l.includes(x)) l.splice(l.indexOf(x), 1); else if (l.length < 3) l.push(x); }
+      if (a === 'chou') { l.length = 0; while (l.length < 3) { const d = rnd(20); if (!l.includes(d)) l.push(d); } s.ver[q] = null; }
+      if (a === 'lista') l.splice(0, 9, ...x); if ((a === 'listo' || a === 'lista') && l.length === 3) { s.pend = s.pend.filter(y => y !== q); if (!s.pend.length) { s.fase = 'tirar'; di(s, 'm_empeza', { j }); } } return;
+    }
+    if (a === 'tirar' && s.fase === 'tirar') {
+      if (s.extra) { const n = s.dados.length; tira(s, s.dados.map((_, i) => i)); if (s.extra === 1) s.dados.forEach((d, i) => s.man[j].push({ k: i, v: d.v, g: 1, n: 1 })); else s.mk.forEach(([q, i], k) => { s.man[q][i].v = s.dados[k].v; }); s.extra = 0; s.mk = []; di(s, 'm_ortira', { j, n }); return agarda(s, 1500, 'paso'); }
+      tira(s, libres(s)); if (s.pas > 2) { this.garda(s); di(s, 'm_orqueda', { j }); return agarda(s, 1500, 'segue'); } s.fase = 'gardar'; return di(s, 'm_orgarda', { j });
+    }
+    if (s.fase === 'gardar') {
+      if (a === 'tocar') { const d = s.dados[x]; if (d && d.g !== 1) d.g = d.g ? 0 : 2; return; }
+      if (a === 'escoller') { s.dados.forEach((d, i) => { if (d.g !== 1) d.g = x.includes(i) ? 2 : 0; }); s.vin = 1; return; }
+      if (a === 'gardar') { s.vin = 0; this.garda(s); s.dados.forEach((d, i) => { d.g = s.man[j][i].g; }); return agarda(s, 450, 'segue'); } return;
+    }
+    if (s.fase === 'favor') {
+      if (a === 'favor') { const [d, l] = x; if (!s.deus[j].includes(d) || !this.podo(s, j, d, l)) return; s.esc[j] = { d, l }; } else if (a !== 'sen') return;
+      if (j === s.abre) { s.quenda = 1 - j; return di(s, 'm_oresc', { j: s.quenda }); } return this.ordena(s);
+    }
+    if (s.fase === 'caras') {
+      if (a === 'marcar') { const i = s.mk.findIndex(m => m[0] === x[0] && m[1] === x[1]); if (i >= 0) s.mk.splice(i, 1); else if (s.mk.length < s.max && this.marcables(s).some(m => m[0] === x[0] && m[1] === x[1])) s.mk.push(x); return; }
+      if (a === 'feito') {
+        if (s.que === 13) { s.mk.forEach(([q, i]) => { s.man[q][i].x = 1; }); di(s, 'm_orloki', { j, n: s.mk.length }); s.mk = []; return agarda(s, 1400, 'paso'); }
+        if (!s.mk.length) return this.paso(s); s.extra = 2; s.dados = s.mk.map(([q, i]) => ({ v: 0, g: 0, tipo: 'z' + (20 + 10 * q + s.man[q][i].k) })); s.voan = libres(s); s.fase = 'tirar';
+      } return;
+    }
+    if (s.fase === 'canto' && a === 'canto' && x >= 0 && x < s.puntos[j]) {
+      s.puntos[j] -= x; if (s.que === 2) { s.fav[j] += x * s.max; di(s, 'm_orodin', { j, n: x * s.max }); } else { const n = Math.min(s.fav[1 - j], x * s.max); s.fav[1 - j] -= n; di(s, 'm_orskuld', { q: 1 - j, n }); } return agarda(s, 1500, 'paso');
+    }
+    if (a === 'seguir') return s.segue === 'segue' ? this.segue(s) : this.paso(s);
+  },
+  ordena(s) { // a cola da resolución
+    const f = [s.abre, 1 - s.abre].filter(j => s.esc[j]).sort((a, b) => DEUSES[s.esc[a].d].p - DEUSES[s.esc[b].d].p), a = s.abre;
+    s.cola = [...f.filter(j => !DEUSES[s.esc[j].d].d).map(j => ['f', j]), ['o'], ['a', a], ['a', 1 - a], ['r', a], ['r', 1 - a], ...f.filter(j => DEUSES[s.esc[j].d].d).map(j => ['f', j]), ['z']]; s.foco = 'rev'; s.dados.forEach(d => { d.v = 0; });
+    di(s, f.length ? 'm_orrevela' : 'm_orningun'); agarda(s, f.length ? 2000 : 1100, 'paso');
+  },
+  dana(s, j, n) { s.puntos[j] = Math.max(0, s.puntos[j] - n); if (n && s.fl[j].mimir) s.fav[j] += n * s.fl[j].mimir; },
+  cura(s, j, n) { const v = Math.min(n, 15 - s.puntos[j]); s.puntos[j] += v; return v; },
+  golpe(s, a) { const A = this.caras(s, a), B = this.caras(s, 1 - a), ig = Math.min(A[1], s.fl[a].ullr || 0), c = Math.min(A[0], B[2]), e = Math.min(A[1] - ig, B[3]); return { h: A[0] - c, f: A[1] - e, para: c + e }; },
+  paso(s) {
+    const p = s.cola.shift(), j = p[1], q = 1 - j; s.foco = p[0] + (j === undefined ? '' : j);
+    if (p[0] === 'o') { const n = [0, 1].map(k => this.ouros(s, k)); n.forEach((v, k) => { s.fav[k] += v; }); if (!n[0] && !n[1]) return this.paso(s); di(s, 'm_orouro'); return agarda(s, 1500, 'paso'); }
+    if (p[0] === 'a') {
+      const g = this.golpe(s, j), n = g.h + g.f; if (!n && !g.para) return this.paso(s); if (s.fl[q].heim) this.cura(s, q, g.para * s.fl[q].heim); this.dana(s, q, n); if (s.fl[j].hel) this.cura(s, j, g.h * s.fl[j].hel);
+      if (n) s.mal = 1; di(s, n ? 'm_orgolpe' : 'm_orpara', n ? { j, n } : { j: q }); if (!s.puntos[q]) { s.segue = 'paso'; s.cola = [['k']]; return agarda(s, 2200, 'paso'); } return agarda(s, 1900, 'paso');
+    }
+    if (p[0] === 'r') { const n = Math.min(this.caras(s, j)[4], s.fav[q]); if (!n) return this.paso(s); s.fav[j] += n; s.fav[q] -= n; di(s, 'm_orrouba', { j, n }); return agarda(s, 1500, 'paso'); }
+    if (p[0] === 'k') return fin(s);
+    if (p[0] === 'f') return this.invoca(s, j);
+    s.rolda++; s.abre = 1 - s.abre; this.parte(s); di(s, 'm_quenda', { j: s.quenda });
+  },
+  invoca(s, j) {
+    const q = 1 - j, { d, l } = s.esc[j], D = DEUSES[d], c = D.c[l], nome = { j, c: 'de' + d }; if (s.fav[j] < c) { di(s, 'm_orfalta', nome); return agarda(s, 1700, 'paso'); }
+    s.fav[j] -= c; if (s.fl[q].vari) this.cura(s, q, c * s.fl[q].vari); const L = l - (s.fl[q].rouba || 0); if (L < 0) { di(s, 'm_oranula', nome); return agarda(s, 1700, 'paso'); }
+    const v = D.v[L], A = this.caras(s, j), B = s.b[j], sen = this.caras(s, j, 1); let k = 'm_orinvoca', x = nome; s.que = d; s.max = v;
+    if (d === 0) { this.dana(s, q, v); s.mal = 1; k = 'm_orthor'; x = { q, n: v }; if (!s.puntos[q]) s.cola = [['k']]; } else if (d === 1) { k = 'm_orcura'; x = { j, n: this.cura(s, j, v) }; }
+    else if (d === 2 || d === 19) { s.quenda = j; if (s.puntos[j] > 1) { s.fase = 'canto'; return di(s, k, x); } } else if (d === 3) s.b[q][2] -= Math.min(v, this.caras(s, q)[2]);
+    else if (d === 4) s.fl[j].ullr = v; else if (d === 5) s.fl[j].heim = v; else if (d === 6) { B[2] += v * sen[2]; B[3] += v * sen[3]; } else if (d === 7) B[0] += Math.ceil(A[0] * v) - A[0];
+    else if (d === 8) { const m = Math.max(...A); B[[0, 1, 4, 2, 3].find(i => A[i] === m)] += v; } else if (d === 9) s.fl[j].hel = v; else if (d === 10) B[1] += v * sen[1]; else if (d === 11) { const n = Math.min(s.fav[q], v * sen[1]); s.fav[q] -= n; k = 'm_orskuld'; x = { q, n }; }
+    else if (d === 12 || d === 13) { s.quenda = j; s.mk = []; s.fase = 'caras'; return di(s, k, x); } else if (d === 14) { s.quenda = j; s.extra = 1; s.dados = Array.from({ length: v }, (_, i) => ({ v: 0, g: 0, tipo: 'z' + (20 + 10 * j + i) })); s.voan = libres(s); s.fase = 'tirar'; return di(s, k, x); }
+    else if (d === 15) s.fl[j].mimir = v; else if (d === 16) { s.fav[j] += v * sen[4]; k = 'm_orodin'; x = { j, n: v * sen[4] }; } else if (d === 17) s.fl[j].vari = v; else if (d === 18) s.fl[j].rouba = v;
+    di(s, k, x); agarda(s, 1800, 'paso');
+  },
+  // canto vale (en vidas) cada favor, para a máquina
+  vale(s, j, d, l) {
+    const q = 1 - j, v = DEUSES[d].v[l], A = this.caras(s, j), B = this.caras(s, q), g = this.golpe(s, j), r = this.golpe(s, q), mato = n => n + g.h + g.f >= s.puntos[q] ? n + 50 : n, F = .33, sen = this.caras(s, j, 1), vivo = 15 - s.puntos[j];
+    switch (d) {
+      case 0: return mato(v); case 1: return Math.min(v, vivo + r.h + r.f) * .9; case 3: return mato(Math.min(v, B[2], A[0] - g.h)); case 4: return mato(Math.min(A[1] - g.f, Math.max(0, v - g.f))); case 5: return Math.min(r.para * v, vivo + r.h + r.f) * .9;
+      case 6: return Math.min(r.h, sen[2] * v) + Math.min(r.f, sen[3] * v); case 7: return mato(Math.max(0, Math.ceil(A[0] * v) - Math.max(A[0], B[2]))); case 8: { const m = Math.max(...A), i = [0, 1, 4, 2, 3].find(k => A[k] === m); return i < 2 ? mato(Math.max(0, m + v - Math.max(m, B[i + 2]))) : i === 4 ? v * F : 0; }
+      case 9: return Math.min(g.h * v, vivo + r.h + r.f) * .9; case 10: return mato(Math.max(0, A[1] + sen[1] * v - Math.max(A[1], B[3]))); case 11: return Math.min(s.fav[q], v * sen[1]) * F; case 12: return v * .55; case 13: return v * 1.15; case 14: return v * .95;
+      case 15: return (r.h + r.f) * v * F; case 16: return v * sen[4] * F; case 18: return s.fav[q] >= 6 ? 1 + v : 0; default: return 0;
+    }
+  },
+  bot(s, j) {
+    if (s.fase === 'elixir') { const b = [0, 1, 3, 4, 5, 6, 7, 8, 10, 13, 14, 16], r = [0]; while (r.length < 3) { const d = b[rnd(b.length)]; if (!r.includes(d)) r.push(d); } return ['lista', r]; }
+    if (s.fase === 'tirar') return ['tirar']; j = s.quenda; const q = 1 - j;
+    if (s.fase === 'gardar') {
+      if (s.vin) return ['gardar']; const B = this.caras(s, q), c = this.caras(s, j), l = []; // quédase co que mellor responde ao que o outro xa gardou
+      s.dados.map((d, i) => [d, i]).filter(([d]) => d.g !== 1).sort((a, b) => a[0].v - b[0].v).forEach(([d, i]) => { const f = caraO(d.v), v = (f < 2 ? c[f] >= B[f + 2] ? 1 : .55 : f < 4 ? B[f - 2] > c[f] ? 1.05 : .25 : s.fav[q] > c[4] ? .7 : .35) + (OURO[i].includes(d.v) ? .45 : 0); if (v >= (s.pas === 1 ? .98 : .72)) { l.push(i); c[f]++; } });
+      return ['escoller', l];
+    }
+    if (s.fase === 'favor') {
+      let m = null, mv = .6; s.deus[j].forEach(d => DEUSES[d].c.forEach((c, l) => { if (!this.podo(s, j, d, l)) return; const v = this.vale(s, j, d, l) - c * (s.fav[j] > 12 ? .2 : .36); if (v > mv) { mv = v; m = [d, l]; } })); return m ? ['favor', m] : ['sen'];
+    }
+    if (s.fase === 'caras') {
+      if (s.mk.length >= s.max) return ['feito']; const A = this.caras(s, j), B = this.caras(s, q), l = this.marcables(s).filter(m => !s.mk.some(k => k[0] === m[0] && k[1] === m[1])).map(m => { const d = s.man[m[0]][m[1]], f = caraO(d.v), eu = m[0] === j, [X, Y] = eu ? [A, B] : [B, A], v = (f < 2 ? X[f] > Y[f + 2] ? 1 : .2 : f < 4 ? Y[f - 2] >= X[f] ? 1 : .1 : .4) + (OURO[d.k].includes(d.v) ? .35 : 0); return [eu ? .6 - v : v - .6, m]; }).sort((a, b) => b[0] - a[0]);
+      return l.length && (l[0][0] > 0 || s.que === 13) ? ['marcar', l[0][1]] : ['feito'];
+    }
+    return ['canto', 0];
+  }
+};
+
+export const XOGOS = [dezmil, iate, poker, dudo, mia, mino, buttonmen, knuckle, orlog, choque, cumes, churrasco, percebes, marciano, calab, furanchos, rfi, filas, qwinto, lock, expres, einst, craps, caixa, barco, medianoite, tresfora, x421, porco, dropdead, bunco, cento, decatlon, escaravello, lcr, cthulhu, perinola, chin, chohan, bau, bobing];
 // modalidades dun mesmo xogo: comparten botón na portada e escóllense ao preparar a partida
 dezmil.vars = wimpout.vars = ['dezmil', 'wimpout'];
 iate.vars = xenerala.vars = ['iate', 'xenerala'];
@@ -1597,6 +1732,7 @@ export function limpa(g, s, j) {
   const o = JSON.parse(JSON.stringify(s));
   if (o.maos && g.id === 'dudo' && !o.rev) o.maos = o.maos.map((m, q) => q === j ? m : null);
   if (g.id === 'mino' && !o.fin) { o.maos = o.maos.map((m, q) => q === j ? m : null); if (o.fase === 'apostas') o.ap = o.ap.map((p, q) => q === j ? p : null); }
+  if (g.id === 'orlog' && o.fase === 'favor') o.esc = o.esc.map((e, q) => q === j ? e : null);
   if (o.tapa && !(g.id === 'mia' && o.fase === 'anuncio' && j === o.quenda)) o.dados.forEach(d => d.v = 0);
   return o;
 }
